@@ -1,0 +1,25 @@
+{
+  "name": "@ppt-agent/react",
+  "version": "0.1.0",
+  "type": "module",
+  "files": ["dist", "README.md", "licenses"],
+  "sideEffects": ["**/*.css"],
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    "./styles.css": "./dist/styles.css"
+  },
+  "scripts": {
+    "build": "vite build && tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit --emitDeclarationOnly false"
+  },
+  "peerDependencies": {
+    "@tanstack/react-query": "^5",
+    "react": "^19",
+    "react-dom": "^19"
+  },
+  "dependencies": {
+    "html-to-image": "^2.2.4",
+    "lucide-react": "^1.94.0",
+    "pptxgenjs": "^4.0.1"
+  }
+}

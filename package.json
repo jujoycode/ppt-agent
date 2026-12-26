@@ -1,41 +1,25 @@
 {
-  "name": "slidecraft",
+  "name": "ppt-agent",
   "version": "1.0.0",
   "description": "Embeddable React presentation editor with live, multi-agent drawing",
   "scripts": {
-    "dev": "concurrently -k -n api,web \"npm run dev:api\" \"npm run dev:web\"",
-    "dev:web": "vite",
-    "dev:api": "npm --prefix backend run dev",
-    "build": "npm run build:web && npm --prefix backend run build",
-    "build:web": "vite build",
+    "dev": "npm run build:packages && concurrently -k -n api,web \"npm run dev --workspace @ppt-agent/demo-api\" \"npm run dev --workspace @ppt-agent/demo\"",
+    "dev:web": "npm run build --workspace @ppt-agent/react && npm run dev --workspace @ppt-agent/demo",
+    "dev:api": "npm run build --workspace @ppt-agent/nest && npm run dev --workspace @ppt-agent/demo-api",
+    "build:packages": "npm run build --workspace @ppt-agent/react && npm run build --workspace @ppt-agent/nest",
+    "build": "npm run build:packages && npm run build --workspace @ppt-agent/demo && npm run build --workspace @ppt-agent/demo-api",
+    "build:web": "npm run build --workspace @ppt-agent/react && npm run build --workspace @ppt-agent/demo",
     "start": "concurrently -k -n api,web \"npm run start:api\" \"npm run start:web\"",
-    "start:web": "vite preview",
-    "start:api": "npm --prefix backend start",
-    "test": "npm run test:web && npm --prefix backend test",
-    "test:web": "node tests/embed.mjs",
-    "typecheck": "tsc --noEmit && npm --prefix backend run typecheck"
+    "start:api": "npm run start --workspace @ppt-agent/demo-api",
+    "start:web": "npm run start --workspace @ppt-agent/demo",
+    "test": "npm run build && npm run test --workspace @ppt-agent/demo && npm run test --workspace @ppt-agent/demo-api",
+    "test:web": "npm run build:web && npm run test --workspace @ppt-agent/demo",
+    "typecheck": "npm run build:packages && npm run typecheck --workspaces --if-present"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
-  "dependencies": {
-    "@tailwindcss/vite": "^4.3.5",
-    "@tanstack/react-query": "^5.108.9",
-    "@vitejs/plugin-react": "^6.3.1",
-    "class-variance-authority": "^0.7.1",
-    "clsx": "^2.1.1",
-    "html-to-image": "^2.2.4",
-    "lucide-react": "^1.94.0",
-    "pptxgenjs": "^4.0.1",
-    "radix-ui": "^1.9.1",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "tailwind-merge": "^3.7.3",
-    "tailwindcss": "^4.3.5",
-    "tw-animate-css": "^1.5.0",
-    "vite": "^8.4.5"
-  },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
@@ -43,5 +27,10 @@
     "concurrently": "^9.2.5",
     "playwright-core": "^1.66.1",
     "typescript": "^7.1.2"
-  }
+  },
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ]
 }

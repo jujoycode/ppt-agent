@@ -1,0 +1,20 @@
+{
+  "name": "@ppt-agent/nest",
+  "version": "0.1.0",
+  "type": "commonjs",
+  "files": ["dist", "README.md"],
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "peerDependencies": {
+    "@nestjs/common": "^11",
+    "@nestjs/core": "^11",
+    "reflect-metadata": "^0.2"
+  },
+  "dependencies": { "zod": "^4.2.0" },
+  "devDependencies": { "@types/express": "^5.0.5" }
+}

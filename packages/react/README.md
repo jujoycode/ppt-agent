@@ -1,0 +1,79 @@
+# @ppt-agent/react
+
+React 19와 TanStack Query v5 기반의 발표 편집기 런타임입니다. npm workspace 앱의 의존성에 `"@ppt-agent/react": "0.1.0"`을 추가하고 저장소 루트에서 `npm install`과 `npm run build:packages`를 실행하세요. 호스트의 QueryClientProvider가 있으면 해당 클라이언트를 사용합니다.
+
+다른 저장소에서 시험하려면 빌드한 뒤 `npm pack --workspace @ppt-agent/react`로 tarball을 만들고 호스트 프로젝트에 설치할 수 있습니다.
+
+## UI 가져오기
+
+호스트는 Radix 기반 shadcn/ui와 Tailwind CSS 4를 사용합니다. 데모를 시작한 다음 호스트의 `components.json`에 레지스트리를 등록하세요. 호스트의 `@` 별칭은 소스 루트를 가리켜야 합니다.
+
+```json
+{
+  "registries": {
+    "@ppt-agent": "http://localhost:3000/r/{name}.json"
+  }
+}
+```
+
+완성형 편집기는 `npx shadcn@latest add @ppt-agent/ppt-editor`로 설치합니다. 개별 UI는 같은 명령에 아래 항목을 골라 넘깁니다. 설치된 컴포넌트는 호스트 소스에 들어가므로 레이아웃과 동작을 직접 바꿀 수 있습니다. shadcn/ui 경로는 `components/ppt-agent/ui.ts`에서 맞춥니다.
+
+| 레지스트리 항목 | React 컴포넌트 |
+| --- | --- |
+| `@ppt-agent/ppt-editor` | `PptEditor` 전체 편집기 |
+| `@ppt-agent/ppt-chat` | `DeckChat` 채팅과 생성·검토 상태 |
+| `@ppt-agent/ppt-canvas` | `DeckCanvas` 캔버스, Live Draw, 확대 및 재생 |
+| `@ppt-agent/ppt-slides` | `DeckSlides` 목록, 선택 및 순서 편집 |
+
+호스트 페이지나 전역 스타일 진입점에서 `import '@ppt-agent/react/styles.css'`를 추가합니다. 편집기 안에서 쓸 폰트, 슬라이드 스타일과 반응형 레이아웃이 포함됩니다.
+
+## 화면 조합
+
+```tsx
+'use client';
+
+import '@ppt-agent/react/styles.css';
+import { PptAgentProvider, usePptAgent } from '@ppt-agent/react';
+import { DeckChat } from '@/components/ppt-agent/DeckChat';
+import { DeckCanvas } from '@/components/ppt-agent/DeckCanvas';
+import { DeckSlides } from '@/components/ppt-agent/DeckSlides';
+
+function MyWorkspace() {
+  const { panel, setPanel, downloadPptx } = usePptAgent();
+
+  return (
+    <div data-ppt-agent="editor" style={{ height: 720 }}>
+      <div className="sc-workspace">
+        <button type="button" onClick={downloadPptx}>PowerPoint 다운로드</button>
+        <nav className="mobile-tabs" aria-label="편집기 패널">
+          <button type="button" onClick={() => setPanel('chat')}>채팅</button>
+          <button type="button" onClick={() => setPanel('canvas')}>캔버스</button>
+          <button type="button" onClick={() => setPanel('slides')}>슬라이드</button>
+        </nav>
+        <div className={`studio show-${panel}`}>
+          <DeckChat />
+          <DeckCanvas />
+          <DeckSlides />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function MyEditor() {
+  return (
+    <PptAgentProvider apiBase="/api">
+      <MyWorkspace />
+    </PptAgentProvider>
+  );
+}
+```
+
+`DeckCanvas`와 `DeckSlides`에 `onAdd`와 `onEdit`를 전달하면 호스트가 만든 편집 모달을 연결할 수 있습니다. 썸네일이나 미리보기만 필요하면 `SlideView`에 슬라이드 데이터를 전달합니다.
+
+| Provider 속성 | 용도 |
+| --- | --- |
+| `apiBase` | NestJS 또는 같은 스트리밍 계약을 구현한 API의 접두사입니다. 생략하면 로컬 데모 모드입니다. |
+| `initialProject`, `onProjectChange` | 마운트 시 초기 프로젝트를 읽고 편집 결과를 호스트에 전달합니다. 문서를 바꿀 때는 React `key`도 변경하세요. |
+| `storageKey` | 지정한 키로 브라우저에 저장합니다. 키와 초기 프로젝트가 모두 있으면 저장된 프로젝트가 우선합니다. |
+| `fetcher`, `queryScope` | 세션 인증을 요청에 추가하고 사용자별 상태 조회 캐시를 구분합니다. `fetcher`는 취소용 `signal`을 전달하고 스트리밍 가능한 `Response`를 반환해야 합니다. |
