@@ -75,7 +75,17 @@ export interface Project {
   needsReview?: boolean;
 }
 
+export interface MapSource {
+  id: string;
+  name: string;
+  url: string;
+  layers: string;
+  styles?: string;
+  attribution?: string;
+}
+
 export interface RuntimeOptions {
+  mapSources?: readonly MapSource[];
   /** Omit for local demo mode. The host may also pass an absolute API URL. */
   apiBase?: string;
   /** Cache namespace for the host's current user or tenant. */

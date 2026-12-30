@@ -1,51 +1,12 @@
 import { strict as assert } from 'node:assert';
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
 import { chromium } from 'playwright-core';
-import tailwindcss from '@tailwindcss/vite';
-import react from '@vitejs/plugin-react';
-import { build, preview } from 'vite';
+import { startEmbeddedHost } from './embedded-host.mjs';
 
 // Install the registry files into a separate host. The host owns its
 // entry, shadcn primitives, Tailwind stylesheet, alias, API and deployment path.
-const root = await mkdtemp(resolve('.embed-test-'));
-const base = '/host/reports/';
 let server, browser;
 try {
-  await cp('src/components/ui', join(root, 'kit/components/ui'), { recursive: true });
-  await cp('src/lib', join(root, 'kit/lib'), { recursive: true });
-  const installed = new Set();
-  async function install(item) {
-    if (installed.has(item)) return;
-    const registry = JSON.parse(await readFile('public/r/' + item + '.json', 'utf8'));
-    for (const dependency of registry.registryDependencies) {
-      if (dependency.startsWith('@ppt-agent/')) await install(dependency.split('/')[1]);
-    }
-    for (const file of registry.files) {
-      const target = join(root, 'kit', file.target.replace(/^@components\//, 'components/'));
-      await mkdir(join(target, '..'), { recursive: true });
-      await writeFile(target, file.content);
-    }
-    installed.add(item);
-  }
-  await install('ppt-editor');
-  await cp('tests/host.jsx', join(root, 'host.jsx'));
-  await writeFile(join(root, 'index.html'),
-    '<div id="root"></div><script type="module" src="./host.jsx"></script>');
-  await writeFile(join(root, 'theme.css'), [
-    '@import "tailwindcss" source("./");',
-    '@import "tw-animate-css";',
-    '.sidebar#outside { color: rgb(160, 30, 40); }',
-    'output { display: none; }',
-  ].join('\n'));
-
-  const config = { configFile: false, root, base, logLevel: 'error' };
-  await build({
-    ...config,
-    resolve: { alias: { '@': join(root, 'kit') } },
-    plugins: [react(), tailwindcss()],
-  });
-  server = await preview({ ...config, preview: { host: '127.0.0.1', port: 0 } });
+  server = await startEmbeddedHost();
   browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium',
     args: ['--no-sandbox'],
@@ -81,7 +42,7 @@ try {
     events.push({ type: 'done' });
     await route.fulfill({ contentType: 'application/x-ndjson', body: events.map(e => JSON.stringify(e)).join('\n') });
   });
-  await page.goto(server.resolvedUrls.local[0], { waitUntil: 'networkidle' });
+  await page.goto(server.url, { waitUntil: 'networkidle' });
   const one = page.locator('.one');
   const two = page.locator('.two');
   const button = (scope, name) => scope.getByRole('button', { name, exact: true });
@@ -122,6 +83,7 @@ try {
   assert.equal(project.deck.slides[1].theme, 'mint');
   await page.locator('#switch').click();
   assert.equal((await titles())[0], 'First');
+  await page.waitForFunction(() => localStorage.getItem('beta') !== null);
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.beta).deck.slides[1].title), 'Second');
   await page.locator('#switch').click();
   await button(one, 'Next slide').click();
@@ -175,5 +137,4 @@ try {
 } finally {
   await browser?.close();
   await server?.close();
-  await rm(root, { force: true, recursive: true });
 }

@@ -1,0 +1,98 @@
+import { strict as assert } from 'node:assert';
+import { after, before, test } from 'node:test';
+import { crc32, deflateSync } from 'node:zlib';
+import { chromium } from 'playwright-core';
+import { startEmbeddedHost } from './embedded-host.mjs';
+
+const group = process.argv.find(arg => arg.startsWith('--group='))?.slice(8);
+let host, browser;
+before(async () => {
+  host = await startEmbeddedHost({ hostEntry: 'tests/map-host.jsx' });
+  browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH ||
+    (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/usr/bin/chromium'),
+  args: ['--no-sandbox'] });
+});
+after(async () => { await browser?.close(); await host?.close(); });
+
+function png(width, height, value) {
+  const size = Buffer.alloc(13);
+  size.writeUInt32BE(width); size.writeUInt32BE(height, 4); size[8] = 8; size[9] = 0;
+  const scan = Buffer.alloc(height * (width + 1), value);
+  for (let i = 0; i < height; i++) scan[i * (width + 1)] = 0;
+  const chunk = (type, data) => {
+    const bytes = Buffer.concat([Buffer.from(type), data]);
+    const total = Buffer.alloc(bytes.length + 8);
+    total.writeUInt32BE(data.length); bytes.copy(total, 4); total.writeUInt32BE(crc32(bytes), bytes.length + 4);
+    return total;
+  };
+  return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', size),
+    chunk('IDAT', deflateSync(scan)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+function scenario(suite, name, fn) {
+  if (group && group !== suite) return;
+  test(name, async () => {
+    const page = await browser.newPage({ viewport: { width: 1450, height: 920 }, reducedMotion: 'reduce' });
+    page.setDefaultTimeout(2600);
+    const requests = [];
+    let defer;
+    await page.route('**/wms?*', async route => {
+      const p = new URL(route.request().url()).searchParams;
+      requests.push(p);
+      if (p.get('LAYERS') === 'test:peninsula' && defer) await defer;
+      if (p.get('LAYERS') === 'test:broken') {
+        await route.fulfill({ contentType: 'text/xml', body: '<ServiceException>Layer not found</ServiceException>' });
+      } else {
+        await route.fulfill({ contentType: 'image/png', body: png(+p.get('WIDTH'), +p.get('HEIGHT'), p.get('LAYERS') === 'test:alternate' ? 180 : 224) });
+      }
+    });
+    try { await fn({ page, requests, open: mode => page.goto(new URL('?mode=' + mode, host.url).href, { waitUntil: 'domcontentloaded' }), delay: value => { defer = value; } }); }
+    finally { await page.close(); }
+  });
+}
+
+scenario('preview', 'preview uses the same map bounds at different sizes', async ({ page, requests, open }) => {
+  await open('map');
+  await page.locator('.stage [data-map-background]').waitFor();
+  await page.locator('.thumb-preview [data-map-background]').waitFor();
+  const main = requests.find(p => +p.get('WIDTH') === 1080);
+  const thumb = requests.find(p => +p.get('WIDTH') === 216);
+  assert.equal(main.get('CRS'), 'EPSG:3857');
+  assert.equal(main.get('LAYERS'), 'test:peninsula');
+  assert.equal(+main.get('WIDTH') / +main.get('HEIGHT'), 1.6);
+  const other = thumb.get('BBOX').split(',').map(Number);
+  main.get('BBOX').split(',').map(Number).forEach((value, i) => assert.ok(Math.abs(value - other[i]) < .000001));
+  assert.match(await page.locator('.stage').textContent(), /독도/);
+  assert.match(await page.locator('.stage').textContent(), /Origin/);
+  if (process.env.MAP_SCREENSHOT) await page.locator('.stage .ppt-map-slide').screenshot({ path: process.env.MAP_SCREENSHOT });
+});
+
+scenario('preview', 'stale WMS completion cannot replace the selected source', async ({ page, open, delay }) => {
+  let release;
+  delay(new Promise(resolve => { release = resolve; }));
+  const started = page.waitForRequest(request => new URL(request.url()).searchParams.get('LAYERS') === 'test:peninsula');
+  await open('probe');
+  await started;
+  await page.getByRole('button', { name: 'Switch layer' }).click();
+  await page.locator('[data-map-background]').waitFor();
+  release();
+  await page.waitForLoadState('networkidle');
+  assert.match(decodeURIComponent(await page.locator('[data-map-background]').getAttribute('href')), /test:alternate/);
+});
+
+scenario('preview', 'WMS XML exception and removed source are visible', async ({ page, requests, open }) => {
+  await open('probe');
+  await page.getByRole('button', { name: 'Broken layer' }).click();
+  await page.getByText('Map background could not be loaded.').waitFor();
+  const count = requests.length;
+  await page.getByRole('button', { name: 'Remove layer' }).click();
+  await page.getByText('Map source is not registered.').waitFor();
+  assert.equal(requests.length, count);
+  assert.equal(await page.locator('[data-map-background]').count(), 0);
+});
+
+scenario('preview', 'ordinary slides do not make WMS requests', async ({ page, requests, open }) => {
+  await open('text');
+  await page.locator('.stage .slide-title').getByText('Text example').waitFor();
+  assert.equal(requests.length, 0);
+});

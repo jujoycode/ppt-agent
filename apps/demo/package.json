@@ -8,6 +8,7 @@
     "build": "node scripts/build-registry.mjs && vite build",
     "start": "vite preview",
     "test": "node tests/embed.mjs",
+    "test:map": "node scripts/build-registry.mjs && node tests/map.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

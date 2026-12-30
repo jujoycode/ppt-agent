@@ -2,6 +2,7 @@ import { createContext, useContext, useState } from 'react';
 import { initialMessages, normalizeSlide, sample } from './deck.js';
 import { exportDeck } from './export.js';
 import { QueryBoundary } from './QueryBoundary.jsx';
+import { MapSources, noMapSources } from './MapSources.jsx';
 import type { Deck, RuntimeOptions, Slide, PptAgentProviderProps } from './types';
 import { useDesigner } from './useDesigner.js';
 import { MAX_SLIDES, useProject } from './useProject.js';
@@ -11,9 +12,11 @@ const PptAgentContext = createContext<ReturnType<typeof useRuntime> | null>(null
 export function PptAgentProvider({ children, ...options }: PptAgentProviderProps) {
   return (
     <QueryBoundary>
-      <RuntimeProvider key={options.storageKey} options={options}>
-        {children}
-      </RuntimeProvider>
+      <MapSources.Provider value={options.mapSources ?? noMapSources}>
+        <RuntimeProvider key={options.storageKey} options={options}>
+          {children}
+        </RuntimeProvider>
+      </MapSources.Provider>
     </QueryBoundary>
   );
 }

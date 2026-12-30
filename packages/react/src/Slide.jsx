@@ -2,8 +2,10 @@ import cover from './assets/cover.jpg?no-inline';
 import React from 'react';
 import { getDesign } from './deck.js';
 import { LiveDrawing } from './LiveDrawing.jsx';
+import { MapSlideView } from './MapSlideView.jsx';
 
-export function Slide({ slide, index, total, drawing, small, korean }) {
+export function Slide({ slide, index, total, drawing, small, korean, mapSources }) {
+  if (slide.kind === 'map') return <MapSlideView slide={slide} small={small} mapSources={mapSources} />;
   const { background, layers: allLayers } = getDesign(slide, index, total);
   const layers = drawing?.layers || allLayers;
   const paper = drawing?.animation.get('paper');
