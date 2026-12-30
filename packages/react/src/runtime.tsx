@@ -105,6 +105,7 @@ function useRuntime(options: RuntimeOptions) {
     project, saved: options.storageKey ? saved : undefined,
     active, displayDeck, displayIndex, total,
     panel, setPanel,
+    mapSources: options.mapSources ?? noMapSources,
     isWorking, designer,
     changeSlides, renameDeck, startDeck, selectSlide, stepSlide, downloadPptx,
   };

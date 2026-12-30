@@ -103,6 +103,11 @@ function normalizeFeature(item, allowance) {
   }
 }
 
+/** @param {unknown} input @returns {import('./types').MapFeature | null} */
+export function normalizeMapFeature(input) {
+  return normalizeFeature(input, maxVertices);
+}
+
 /** @param {unknown} input @returns {import('./types').MapData | null} */
 export function normalizeMapData(input) {
   if (!input || typeof input !== 'object') return null;

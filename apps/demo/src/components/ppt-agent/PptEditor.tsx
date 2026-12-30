@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { Check, CircleAlert, Maximize, MessageSquare, PanelRight, X } from 'lucide-react';
-import { MAX_SLIDES, PptAgentProvider, usePptAgent, type RuntimeOptions, type Slide } from '@ppt-agent/react';
+import { defaultMapExtent, isMapSlide, MAX_SLIDES, PptAgentProvider, usePptAgent, type RuntimeOptions, type Slide } from '@ppt-agent/react';
 import { Button } from './ui';
 import { IconButton } from './Controls';
 import { Toolbar } from './Toolbar';
@@ -10,6 +10,7 @@ import { DeckChat } from './DeckChat';
 import { DeckCanvas } from './DeckCanvas';
 import { DeckSlides } from './DeckSlides';
 import { Presentation, RenameDialog, SlideEditor } from './Dialogs';
+import { MapSlideEditor } from './MapSlideEditor';
 
 const blankSlide: Slide = {
   name: 'New slide', layout: 'statement', theme: 'lavender', title: 'New slide', kicker: '',
@@ -32,7 +33,7 @@ export function PptEditor({ className, style, ...options }: PptEditorProps) {
 function Workspace() {
   const {
     project: { deck }, active, panel, setPanel, displayDeck, total, saved,
-    isWorking, startDeck, changeSlides, renameDeck, stepSlide, downloadPptx,
+    isWorking, mapSources, startDeck, changeSlides, renameDeck, stepSlide, downloadPptx,
   } = usePptAgent();
   const [presenting, setPresenting] = useState(false);
   const [editor, setEditor] = useState<{ slide: Slide; index: number } | null>(null);
@@ -69,9 +70,23 @@ function Workspace() {
   function addSlide() {
     if (deck.slides.length < MAX_SLIDES) setEditor({ slide: blankSlide, index: deck.slides.length });
   }
+  function addMapSlide() {
+    if (deck.slides.length >= MAX_SLIDES || !mapSources.length) return;
+    setEditor({ index: deck.slides.length, slide: { kind: 'map', title: 'Airspace map',
+      map: { sourceId: mapSources[0].id, extent: defaultMapExtent(), features: [], showReferenceLabels: true } } });
+  }
   function editSlide(index: number) {
     if (deck.slides[index]) setEditor({ slide: deck.slides[index], index });
   }
+  function saveSlide(slide: Slide) {
+    if (!editor) return;
+    const slides = [...deck.slides];
+    slides[editor.index] = slide;
+    changeSlides(slides, editor.index);
+    setEditor(null);
+    setPanel('canvas');
+  }
+  const onAddMap = mapSources.length ? addMapSlide : undefined;
 
   return <div className="sc-workspace">
     <Toolbar title={displayDeck.title} saved={saved} isWorking={isWorking}
@@ -87,18 +102,14 @@ function Workspace() {
       if (event.target instanceof Element && event.target.closest('.canvas-panel, .thumb-target')) navigate(event);
     }}>
       <DeckChat />
-      <DeckCanvas onAdd={addSlide} onEdit={editSlide} />
-      <DeckSlides onAdd={addSlide} onEdit={editSlide} />
+      <DeckCanvas onAdd={addSlide} onAddMap={onAddMap} onEdit={editSlide} />
+      <DeckSlides onAdd={addSlide} onAddMap={onAddMap} onEdit={editSlide} />
     </div>
 
     {presenting && <Presentation deck={deck} active={active} onStep={stepSlide} onKeyDown={navigate} onClose={() => setPresenting(false)} />}
-    {editor && <SlideEditor slide={editor.slide} onClose={() => setEditor(null)} onSave={(slide: Slide) => {
-      const slides = [...deck.slides];
-      slides[editor.index] = slide;
-      changeSlides(slides, editor.index);
-      setEditor(null);
-      setPanel('canvas');
-    }} />}
+    {editor && (isMapSlide(editor.slide)
+      ? <MapSlideEditor slide={editor.slide} sources={mapSources} onClose={() => setEditor(null)} onSave={saveSlide} />
+      : <SlideEditor slide={editor.slide} onClose={() => setEditor(null)} onSave={saveSlide} />)}
     {renaming && <RenameDialog title={deck.title} onClose={() => setRenaming(false)} onSave={(title: string) => {
       renameDeck(title);
       setRenaming(false);

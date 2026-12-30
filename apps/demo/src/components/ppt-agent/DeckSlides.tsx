@@ -2,12 +2,12 @@
 
 import React from 'react';
 import { ArrowDown, ArrowUp, Copy, Ellipsis, PanelRight, Pencil, Plus, Trash2 } from 'lucide-react';
-import { IconButton } from './Controls';
+import { AddSlideMenu, IconButton } from './Controls';
 import { SlideView, usePptAgent } from '@ppt-agent/react';
 import { MAX_SLIDES } from '@ppt-agent/react';
 import { Badge, Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui';
 
-export function DeckSlides({ onAdd, onEdit }: { onAdd?: () => void; onEdit?: (index: number) => void } = {}) {
+export function DeckSlides({ onAdd, onAddMap, onEdit }: { onAdd?: () => void; onAddMap?: () => void; onEdit?: (index: number) => void } = {}) {
   const { displayDeck, displayIndex: active, total, isWorking, selectSlide, changeSlides } = usePptAgent();
   const slides = displayDeck.slides;
   const full = total >= MAX_SLIDES;
@@ -30,7 +30,9 @@ export function DeckSlides({ onAdd, onEdit }: { onAdd?: () => void; onEdit?: (in
       <div className="panel-title">
         <PanelRight size={17} /><h2>Slides</h2><Badge variant="secondary" className="count">{total}</Badge>
       </div>
-      {onAdd && <IconButton label="Add slide" disabled={isWorking || full} onClick={onAdd}><Plus size={19} /></IconButton>}
+      {onAdd && <AddSlideMenu onAdd={onAdd} onAddMap={onAddMap}>
+        <IconButton label="Add slide" disabled={isWorking || full} onClick={onAddMap ? undefined : onAdd}><Plus size={19} /></IconButton>
+      </AddSlideMenu>}
     </div>
     <div className="slides-list">
       {slides.map((slide, index) => <div className={'thumb-item ' + (active === index ? 'selected' : '')} key={index}>
@@ -54,9 +56,11 @@ export function DeckSlides({ onAdd, onEdit }: { onAdd?: () => void; onEdit?: (in
           </DropdownMenu>
         </div>
       </div>)}
-      {onAdd && <Button variant="outline" type="button" className="add-slide" disabled={isWorking || full} onClick={onAdd}>
-        <Plus size={15} /> New slide
-      </Button>}
+      {onAdd && <AddSlideMenu onAdd={onAdd} onAddMap={onAddMap}>
+        <Button variant="outline" type="button" className="add-slide" disabled={isWorking || full} onClick={onAddMap ? undefined : onAdd}>
+          <Plus size={15} /> New slide
+        </Button>
+      </AddSlideMenu>}
     </div>
   </aside>;
 }

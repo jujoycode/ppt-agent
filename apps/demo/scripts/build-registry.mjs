@@ -36,7 +36,7 @@ const items = [
     title: 'Presentation editor',
     description: 'Compose chat, Live Draw and slide editing into a complete editor.',
     registryDependencies: ['@ppt-agent/ppt-chat', '@ppt-agent/ppt-canvas', '@ppt-agent/ppt-slides'],
-    files: ['PptEditor.tsx', 'Dialogs.tsx', 'Toolbar.tsx'],
+    files: ['PptEditor.tsx', 'Dialogs.tsx', 'MapSlideEditor.tsx', 'Toolbar.tsx'],
   },
 ];
 

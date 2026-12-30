@@ -5,6 +5,10 @@ import '@ppt-agent/react/styles.css';
 import { PptEditor } from '@/components/ppt-agent/PptEditor';
 
 const storageKey = 'ppt-agent-project-v1';
+const wmsUrl = import.meta.env.VITE_PPT_MAP_WMS_URL;
+const wmsLayers = import.meta.env.VITE_PPT_MAP_WMS_LAYERS;
+const mapSources = wmsUrl && wmsLayers ? [{ id: 'peninsula', name: 'Peninsula', url: wmsUrl, layers: wmsLayers,
+  attribution: import.meta.env.VITE_PPT_MAP_WMS_ATTRIBUTION }] : undefined;
 
 try {
   // Keep decks saved by the first demo available under the new name.
@@ -18,6 +22,6 @@ try {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <PptEditor apiBase="/api" storageKey={storageKey} />
+    <PptEditor apiBase="/api" storageKey={storageKey} mapSources={mapSources} />
   </StrictMode>,
 );

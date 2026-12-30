@@ -5,10 +5,10 @@ import {
   AudioWaveform, Check, ChevronLeft, ChevronRight, CircleAlert, Maximize, Minus, Plus, RotateCcw, Square,
 } from 'lucide-react';
 import { Badge, Button, Separator } from './ui';
-import { Brand, IconButton } from './Controls';
-import { SlideView, usePptAgent } from '@ppt-agent/react';
+import { AddSlideMenu, Brand, IconButton } from './Controls';
+import { isMapSlide, SlideView, usePptAgent } from '@ppt-agent/react';
 
-export function DeckCanvas({ onEdit, onAdd }: { onEdit?: (index: number) => void; onAdd?: () => void } = {}) {
+export function DeckCanvas({ onEdit, onAdd, onAddMap }: { onEdit?: (index: number) => void; onAdd?: () => void; onAddMap?: () => void } = {}) {
   const { displayDeck, displayIndex, total, project, designer, stepSlide } = usePptAgent();
   const { needsReview } = project;
   const { live, preview } = designer;
@@ -22,7 +22,7 @@ export function DeckCanvas({ onEdit, onAdd }: { onEdit?: (index: number) => void
       <div className="canvas-actions">
         <Badge variant="secondary" className={'live-pill ' + (isWorking ? 'live-active' : '')}><span /> Live Draw</Badge>
         {isWorking ? <Button type="button" variant="outline" className="sc-button replay-button" onClick={designer.stop}><Square size={12} /><span>Stop</span></Button>
-          : <Button type="button" variant="outline" className="sc-button replay-button" onClick={designer.replay} disabled={!selected}><RotateCcw size={14} /><span>Replay</span></Button>}
+          : !isMapSlide(selected) && <Button type="button" variant="outline" className="sc-button replay-button" onClick={designer.replay} disabled={!selected}><RotateCcw size={14} /><span>Replay</span></Button>}
       </div>
     </div>
     <div className="canvas-area">
@@ -40,7 +40,10 @@ export function DeckCanvas({ onEdit, onAdd }: { onEdit?: (index: number) => void
           </div>
         </div> : <div className="empty-canvas">
           <Brand size={45} /><h2>Your canvas is ready</h2><p>Describe your presentation in chat, or add a slide to start from scratch.</p>
-          {onAdd && <Button type="button" variant="outline" className="sc-button" disabled={isWorking} onClick={onAdd}><Plus size={16} /> Add a slide</Button>}
+          {onAdd && <AddSlideMenu onAdd={onAdd} onAddMap={onAddMap}>
+            <Button type="button" variant="outline" className="sc-button" disabled={isWorking}
+              onClick={onAddMap ? undefined : onAdd}><Plus size={16} /> Add a slide</Button>
+          </AddSlideMenu>}
         </div>}
       </div>
       <div className="zoom-bar" aria-label="Canvas controls">

@@ -77,3 +77,18 @@ export function MyEditor() {
 | `initialProject`, `onProjectChange` | 마운트 시 초기 프로젝트를 읽고 편집 결과를 호스트에 전달합니다. 문서를 바꿀 때는 React `key`도 변경하세요. |
 | `storageKey` | 지정한 키로 브라우저에 저장합니다. 키와 초기 프로젝트가 모두 있으면 저장된 프로젝트가 우선합니다. |
 | `fetcher`, `queryScope` | 세션 인증을 요청에 추가하고 사용자별 상태 조회 캐시를 구분합니다. `fetcher`는 취소용 `signal`을 전달하고 스트리밍 가능한 `Response`를 반환해야 합니다. |
+| `mapSources` | 지도 슬라이드에서 사용할 GeoServer WMS 레이어 목록입니다. 설정하지 않으면 일반 슬라이드만 추가할 수 있습니다. |
+
+## 공역 지도 슬라이드
+
+호스트에서 GeoServer의 WMS 주소와 레이어를 등록합니다. `GetMap`에서 `EPSG:3857`과 PNG를 지원해야 합니다. 다른 출처의 GeoServer는 앱 출처에 CORS를 허용하세요. 인증이 필요하면 호스트에서 해당 GeoServer에 연결되는 같은 출처의 경로를 제공하고 자격 증명은 서버에 둡니다.
+
+```tsx
+<PptEditor apiBase="/api" mapSources={[
+  { id: 'peninsula', name: 'Peninsula', url: '/maps/wms', layers: 'briefing:basemap' },
+]} />
+```
+
+데모 앱에서는 `VITE_PPT_MAP_WMS_URL`과 `VITE_PPT_MAP_WMS_LAYERS`를 함께 설정한 뒤 개발 서버를 시작합니다. `VITE_PPT_MAP_WMS_ATTRIBUTION`은 선택 사항입니다. `VITE_` 환경 변수는 브라우저에 공개되므로 자격 증명을 넣지 마세요. 레이어 ID를 바꾸면 해당 ID로 저장한 슬라이드를 다시 열 수 없으므로 등록 ID를 유지하세요.
+
+슬라이드 목록의 **Add slide → Add map slide**에서 지도 슬라이드를 추가합니다. **Add feature**로 경로, 다각형·원형 공역, 위치 표식 또는 항공기를 선택하고 한 행에 한 점을 `위도,경도` 순서로 붙여넣습니다. 예를 들어 `37.5,127`과 `373000N 1270000E`는 같은 좌표입니다. 지도는 표시용이며 입력한 좌표와 출처를 별도로 확인하세요.

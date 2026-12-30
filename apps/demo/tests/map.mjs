@@ -96,3 +96,61 @@ scenario('preview', 'ordinary slides do not make WMS requests', async ({ page, r
   await page.locator('.stage .slide-title').getByText('Text example').waitFor();
   assert.equal(requests.length, 0);
 });
+
+scenario('editor', 'installed editor round-trips a map slide', async ({ page, open, requests }) => {
+  await open('editor');
+  await page.getByRole('button', { name: 'Add slide', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Add map slide' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit map slide' });
+  await dialog.getByRole('button', { name: 'Add feature' }).click();
+  await dialog.getByLabel('Coordinates').fill('127,37.5');
+  await dialog.getByRole('button', { name: 'Save slide' }).click();
+  await dialog.getByText(/Row 1:/).waitFor();
+  await dialog.getByLabel('Coordinates').fill('37.5,127\n37.7,128');
+  await dialog.getByLabel('Show aircraft').check();
+  const viewport = dialog.getByLabel('Map preview');
+  await viewport.locator('.ol-layer canvas').waitFor();
+  const initial = requests[0].get('BBOX').split(',').map(Number);
+  const box = await viewport.boundingBox();
+  const plottedRoute = dialog.locator('.ppt-map-viewport-overlay [data-map-feature] path').first();
+  const beforePan = await plottedRoute.getAttribute('d');
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 75, box.y + box.height / 2 + 20, { steps: 6 });
+  await page.mouse.up();
+  assert.notEqual(await plottedRoute.getAttribute('d'), beforePan, 'map overlay must move with the view');
+  if (process.env.MAP_EDITOR_SCREENSHOT) await dialog.screenshot({ path: process.env.MAP_EDITOR_SCREENSHOT });
+  await dialog.getByRole('button', { name: 'Save slide' }).click();
+  await page.locator('.stage [data-map-background]').waitFor();
+  const saved = JSON.parse(await page.locator('output').textContent()).deck.slides[1].map;
+  assert.deepEqual(saved.features[0].points, [{ lat: 37.5, lon: 127 }, { lat: 37.7, lon: 128 }]);
+  assert.equal(saved.features[0].showAircraft, true);
+  assert.ok(Math.abs(saved.extent[0] + saved.extent[2] - initial[0] - initial[2]) > 1000,
+    JSON.stringify({ initial, saved: saved.extent, requests: requests.map(p => p.get('BBOX')) }));
+  await page.getByRole('button', { name: 'Options for slide 2' }).click();
+  await page.getByRole('menuitem', { name: 'Move up' }).click();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('map-editor-test')).deck.slides[0].kind === 'map');
+  await page.reload();
+  await page.locator('.stage [data-map-background]').waitFor();
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('map-editor-test')).deck.slides[0].map), saved);
+  await page.getByRole('button', { name: 'Present' }).click();
+  await page.getByRole('dialog', { name: /Presentation/ }).locator('[data-map-background]').waitFor();
+});
+
+scenario('editor', 'cancel does not publish map edits', async ({ page, open }) => {
+  await open('map');
+  await page.getByRole('button', { name: 'Options for slide 1' }).click();
+  await page.getByRole('menuitem', { name: 'Edit slide' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit map slide' });
+  await dialog.getByLabel('Coordinates').fill('36,126');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  assert.equal(await page.locator('output').textContent(), 'null');
+  assert.match(await page.locator('.stage').textContent(), /Origin/);
+});
+
+scenario('editor', 'unconfigured host does not expose map creation', async ({ page, open }) => {
+  await open('text');
+  await page.getByRole('button', { name: 'Add slide', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Edit slide' }).waitFor();
+  assert.equal(await page.getByRole('menuitem', { name: 'Add map slide' }).count(), 0);
+});
