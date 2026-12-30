@@ -1,3 +1,5 @@
+import { normalizeMapData } from './map-input.js';
+
 export const styles = {
   photo: { bg: '#26243e', ink: '#ffffff', sub: '#e5e1f1', accent: '#d8ccff', line: '#ccc5df' },
   lavender: { bg: '#eae4fa', ink: '#2e1d4a', sub: '#514368', accent: '#6d43b6', line: '#c5b9dc' },
@@ -24,12 +26,14 @@ export const initialMessages = [
 
 const layouts = new Set(['cover', 'statement', 'cards', 'closing']);
 const cleanText = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
+/** @returns {import('./types').Slide | null} */
 export function normalizeSlide(value) {
   if (!value || typeof value !== 'object' || !cleanText(value.title, 120)) return null;
   const textScale = Object.fromEntries(Object.entries(value.textScale || {}).filter(([key, scale]) =>
     /^[a-z][a-z0-9-]{0,29}$/.test(key) && Number.isFinite(scale) && scale >= 0.65 && scale < 1
   ));
-  return {
+  /** @type {import('./types').TextSlide} */
+  const content = {
     ...(Object.keys(textScale).length ? { textScale } : {}),
     name: cleanText(value.name, 55) || cleanText(value.title.replace(/\n/g, ' '), 55),
     layout: layouts.has(value.layout) ? value.layout : 'statement',
@@ -40,6 +44,9 @@ export function normalizeSlide(value) {
     footer: cleanText(value.footer, 55),
     details: Array.isArray(value.details) ? value.details.slice(0, 3).map(item => cleanText(item, 170)).filter(Boolean) : [],
   };
+  if (value.kind !== 'map') return content;
+  const map = normalizeMapData(value.map);
+  return map ? { ...content, kind: 'map', map } : null;
 }
 
 export function getDesign(slide, index, total) {

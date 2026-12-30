@@ -1,6 +1,7 @@
 import type { PropsWithChildren } from 'react';
 
-export interface Slide {
+export interface TextSlide {
+  kind?: 'text';
   title: string;
   name?: string;
   layout?: 'cover' | 'statement' | 'cards' | 'closing';
@@ -11,6 +12,33 @@ export interface Slide {
   details?: string[];
   textScale?: Record<string, number>;
 }
+
+export type LatLon = { lat: number; lon: number };
+export type MapExtent = [minX: number, minY: number, maxX: number, maxY: number];
+
+type MapAppearance = { id: string; label: string; color: string };
+
+export type MapFeature = MapAppearance & (
+  | { kind: 'point'; position: LatLon }
+  | { kind: 'route'; points: LatLon[]; showAircraft: boolean }
+  | { kind: 'polygon'; points: LatLon[]; altitude?: string }
+  | { kind: 'circle'; center: LatLon; radiusNm: number; altitude?: string }
+  | { kind: 'aircraft'; position: LatLon; headingDeg?: number }
+);
+
+export interface MapData {
+  sourceId: string;
+  extent: MapExtent;
+  features: MapFeature[];
+  showReferenceLabels: boolean;
+}
+
+export interface MapSlide extends Omit<TextSlide, 'kind'> {
+  kind: 'map';
+  map: MapData;
+}
+
+export type Slide = TextSlide | MapSlide;
 
 export interface Deck {
   title: string;

@@ -2,10 +2,19 @@
   "name": "@ppt-agent/react",
   "version": "0.1.0",
   "type": "module",
-  "files": ["dist", "README.md", "licenses"],
-  "sideEffects": ["**/*.css"],
+  "files": [
+    "dist",
+    "README.md",
+    "licenses"
+  ],
+  "sideEffects": [
+    "**/*.css"
+  ],
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
     "./styles.css": "./dist/styles.css"
   },
   "scripts": {
@@ -20,6 +29,7 @@
   "dependencies": {
     "html-to-image": "^2.2.4",
     "lucide-react": "^1.94.0",
+    "ol": "^10.11.0",
     "pptxgenjs": "^4.0.1"
   }
 }
