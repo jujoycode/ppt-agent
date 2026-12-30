@@ -37,12 +37,18 @@ function Probe() {
 
 function Host() {
   const [project, setProject] = useState(null);
-  const slides = mode === 'agent' ? [mapSlide, textSlide, { ...mapSlide, title: 'Second map' }, { title: 'Draft target' }] :
-    mode?.startsWith('pptx') ? [pptxSlide, textSlide] : [mode === 'text' || mode === 'editor' ? textSlide : mapSlide];
+  const placeChat = mode?.startsWith('place-');
+  const slides = placeChat
+    ? ['place-append', 'place-stop', 'place-existing'].includes(mode) ? [mapSlide, textSlide]
+      : mode === 'place-full' ? Array.from({ length: 11 }, () => textSlide) : []
+    : mode === 'agent' ? [mapSlide, textSlide, { ...mapSlide, title: 'Second map' }, { title: 'Draft target' }] :
+      mode?.startsWith('pptx') ? [pptxSlide, textSlide] : [mode === 'text' || mode === 'editor' ? textSlide : mapSlide];
   const initialProject = { deck: { title: 'Map briefing', slides } };
-  return <main><PptEditor className="map-host" style={{ height: 780 }} mapSources={mode === 'text' ? [] : sources}
-    apiBase={mode === 'agent' ? '/model' : undefined}
-    storageKey={mode === 'editor' ? 'map-editor-test' : mode === 'resize' ? 'map-resize-test' : undefined}
+  return <main><PptEditor className="map-host" style={{ height: 780 }} mapSources={mode === 'text' || mode === 'place-no-map'
+    ? [] : mode === 'place-broken' ? [sources[2]] : sources}
+    apiBase={['agent', 'place-remote', 'place-append', 'place-stop'].includes(mode) ? '/model' : undefined}
+    storageKey={mode === 'editor' ? 'map-editor-test' : mode === 'resize' ? 'map-resize-test' :
+      mode === 'place-local' ? 'place-deck-test' : placeChat ? `${mode}-test` : undefined}
     initialProject={initialProject} onProjectChange={setProject} />
     <output>{JSON.stringify(project)}</output></main>;
 }

@@ -45,6 +45,7 @@ function useRuntime(options: RuntimeOptions) {
     apiBase: options.apiBase?.replace(/\/+$/, ''),
     fetcher: options.fetcher,
     queryScope: options.queryScope,
+    mapSources: options.mapSources,
     deck, active, setProject,
     onReady: changeDeck,
     openCanvas: () => setPanel('canvas'),

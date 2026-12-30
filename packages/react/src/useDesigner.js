@@ -6,7 +6,7 @@ import { isMapSlide } from './map-input.js';
 const request = (...args) => fetch(...args);
 
 /**
- * @param {Pick<import('./types').RuntimeOptions, 'apiBase' | 'fetcher' | 'queryScope'> & {
+ * @param {Pick<import('./types').RuntimeOptions, 'apiBase' | 'fetcher' | 'queryScope' | 'mapSources'> & {
  *   deck: import('./types').Deck,
  *   active: number,
  *   setProject: import('react').Dispatch<import('react').SetStateAction<import('./types').Project>>,
@@ -14,7 +14,7 @@ const request = (...args) => fetch(...args);
  *   openCanvas: () => void
  * }} options
  */
-export function useDesigner({ apiBase, fetcher, queryScope, deck, active, setProject, onReady, openCanvas }) {
+export function useDesigner({ apiBase, fetcher, queryScope, mapSources, deck, active, setProject, onReady, openCanvas }) {
   const [input, setInput] = useState('');
   const { mode, status, generation } = useDesignerApi({ apiBase, fetcher, queryScope });
   const [live, setLive] = useState(/** @type {import('./types').LiveState | null} */ (null));
@@ -61,7 +61,7 @@ export function useDesigner({ apiBase, fetcher, queryScope, deck, active, setPro
     try {
       const result = await generation.mutateAsync({
         input: {
-          prompt, deck, active, korean, signal, apiBase, fetcher: fetcher ?? request,
+          prompt, deck, active, korean, signal, apiBase, mapSources, fetcher: fetcher ?? request,
           remote: mode === 'llm',
           vision: mode === 'llm' && status.data?.vision === true,
         },

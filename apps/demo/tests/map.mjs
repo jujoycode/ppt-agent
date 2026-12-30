@@ -252,6 +252,193 @@ scenario('agent', 'mixed review updates only the target text slide', async ({ pa
   assert.equal(reviews[1].previous.findings[0].index, 1);
 });
 
+const seoulPrompt = '지도에 서울을 표시하고 서울을 설명하는 PPT를 만들어줘';
+const appendSeoul = seoulPrompt.replace('만들어줘', '추가해줘');
+const seoulFeature = '[data-map-feature="geonames-1835848"]';
+const originalMapPosition = { lat: 37.5, lon: 127 };
+const placeFrame = { type: 'map-place', offset: 0, placeId: 'geonames-1835848' };
+const placeParts = [
+  { type: 'part', agent: 'visual', offset: 1, fields: { layout: 'statement', theme: 'mint' } },
+  { type: 'part', agent: 'headline', offset: 1, fields: { title: '서울', name: '서울' } },
+  { type: 'part', agent: 'body', offset: 1, fields: { subtitle: '서울: 대한민국의 수도.', details: ['출처|GeoNames'] } },
+  { type: 'part', agent: 'labels', offset: 1, fields: { kicker: '장소 소개', footer: '' } },
+];
+const sendPrompt = async (page, prompt) => {
+  await page.getByLabel('Design prompt').fill(prompt);
+  await page.getByRole('button', { name: 'Send prompt' }).click();
+};
+function placeStorageKey(page) {
+  const mode = new URL(page.url()).searchParams.get('mode');
+  return mode === 'place-local' ? 'place-deck-test' : `${mode}-test`;
+}
+const readDeck = page => page.evaluate(key => JSON.parse(localStorage.getItem(key)).deck, placeStorageKey(page));
+const waitForDeck = (page, count) => page.waitForFunction(([key, count]) =>
+  JSON.parse(localStorage.getItem(key))?.deck.slides.length === count, [placeStorageKey(page), count]);
+
+async function routePlaceModel(page, { mapFrames = [placeFrame], holdReview, calls = [] } = {}) {
+  await page.route('**/model/*', async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/status')) return route.fulfill({ json: { mode: 'llm', vision: true } });
+    const body = route.request().postDataJSON();
+    calls.push({ path, body });
+    const design = path.endsWith('/design');
+    if (!design && holdReview) {
+      await holdReview;
+      return route.abort().catch(() => {});
+    }
+    const events = design ? [
+      { type: 'plan', operation: body.deck.slides.length ? 'append' : 'deck', title: body.deck.slides.length ? body.deck.title : '서울',
+        count: 2, message: '서울 지도와 설명을 준비합니다.' },
+      ...mapFrames, ...placeParts,
+    ] : [{ type: 'review', review: { score: 96, passed: true, summary: 'Fits', findings: [] } }];
+    await route.fulfill({ contentType: 'application/x-ndjson', body: [...events, { type: 'done' }].map(JSON.stringify).join('\n') });
+  });
+}
+
+scenario('place-chat', 'place chat works without an API and with a model', async ({ page, open }) => {
+  await routePlaceModel(page);
+  for (const mode of ['place-local', 'place-remote']) {
+    await open(mode);
+    await sendPrompt(page, seoulPrompt);
+    await waitForDeck(page, 2);
+    await page.locator('.stage ' + seoulFeature).waitFor();
+    const { slides: [map, text] } = await readDeck(page);
+    assert.equal(map.kind, 'map');
+    assert.equal(map.map.sourceId, 'peninsula');
+    assert.deepEqual(map.map.features.map(feature => feature.position), [{ lat: 37.566, lon: 126.9784 }]);
+    assert.equal(text.kind, undefined);
+    assert.equal(text.title, '서울');
+    assert.match(text.subtitle, /수도/);
+  }
+});
+
+scenario('place-chat', 'unexpected place ID leaves the deck unchanged', async ({ page, open }) => {
+  for (const frames of [[{ ...placeFrame, placeId: 'oa-rksi' }], [{ ...placeFrame, placeId: 'not-listed' }], [], [placeFrame, placeFrame]]) {
+    await routePlaceModel(page, { mapFrames: frames });
+    await open('place-remote');
+    await waitForDeck(page, 0);
+    const errors = page.locator('.chat-error');
+    const previous = await errors.count();
+    await sendPrompt(page, seoulPrompt);
+    await errors.nth(previous).waitFor();
+    assert.deepEqual((await readDeck(page)).slides, []);
+    await page.unroute('**/model/*');
+  }
+});
+
+scenario('place-chat', 'stop after map preview keeps the original project', async ({ page, open }) => {
+  let release;
+  const holdReview = new Promise(resolve => { release = resolve; });
+  await routePlaceModel(page, { holdReview });
+  try {
+    await open('place-stop');
+    await waitForDeck(page, 2);
+    const original = await readDeck(page);
+    await Promise.all([
+      page.waitForRequest('**/model/review', { timeout: 4000 }),
+      sendPrompt(page, appendSeoul),
+    ]);
+    await page.locator('.thumb-preview ' + seoulFeature).waitFor({ state: 'attached' });
+    await page.getByRole('button', { name: 'Stop drawing' }).click();
+    await page.getByRole('log').getByText(/작업을 중지했습니다/).waitFor();
+    assert.deepEqual(await readDeck(page), original);
+  } finally { release(); }
+});
+
+scenario('place-chat', 'append preserves existing slides and reviews only text', async ({ page, open }) => {
+  const calls = [];
+  await routePlaceModel(page, { calls });
+  await open('place-append');
+  await waitForDeck(page, 2);
+  const original = await readDeck(page);
+  await sendPrompt(page, appendSeoul);
+  await waitForDeck(page, 4);
+  const { slides } = await readDeck(page);
+  assert.deepEqual(slides.slice(0, 2), original.slides);
+  assert.deepEqual(slides[0].map.features[0].position, originalMapPosition);
+  assert.equal(slides[2].map.features[0].id, 'geonames-1835848');
+  assert.equal(slides[3].title, '서울');
+  assert.ok(calls[0].body.deck.slides.every(slide => !('map' in slide)));
+  assert.deepEqual(calls[1].body.deck.slides.map(slide => slide.title), ['Text example', '서울']);
+  assert.deepEqual(calls[1].body.editableSlides, [1]);
+  assert.equal(calls[1].body.images.length, 2);
+  assert.equal(calls[1].body.preservePlaceCopy, true);
+});
+
+scenario('place-chat', 'place preflight keeps the previous deck', async ({ page, open }) => {
+  for (const [mode, prompt, count, message] of [
+    ['place-no-map', seoulPrompt, 0, /배경/],
+    ['place-local', seoulPrompt.replaceAll('서울', '미수록공항'), 0, /찾지 못했습니다/],
+    ['place-local', '지도에 서울을 표시해줘', 0, /지도 슬라이드/],
+    ['place-full', appendSeoul, 11, /2장 이상/],
+    ['place-existing', seoulPrompt, 2, /덮어쓰지 않습니다/],
+  ]) {
+    await open(mode);
+    await waitForDeck(page, count);
+    const original = await readDeck(page);
+    await sendPrompt(page, prompt);
+    await page.locator('.chat-error').filter({ hasText: message }).waitFor();
+    assert.deepEqual(await readDeck(page), original);
+  }
+  await open('place-local');
+  await sendPrompt(page, '서울 소개 PPT 1장 만들어줘');
+  await waitForDeck(page, 1);
+  assert.equal((await readDeck(page)).slides[0].kind, undefined);
+});
+
+scenario('place-chat', 'place deck survives reload and exports native marker', async ({ page, open, requests }) => {
+  await open('place-local');
+  await sendPrompt(page, seoulPrompt);
+  await waitForDeck(page, 2);
+  const original = await readDeck(page);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('place-deck-test'))?.deck.slides.length === 2);
+  await page.reload();
+  await waitForDeck(page, 2);
+  assert.deepEqual(await readDeck(page), original);
+  await page.locator('.stage [data-map-background]').waitFor();
+  await page.getByRole('button', { name: 'Options for slide 1' }).click();
+  await page.getByRole('menuitem', { name: 'Edit slide' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit map slide' });
+  assert.equal(await dialog.getByLabel('Selected feature').inputValue(), 'geonames-1835848');
+  assert.equal(await dialog.getByLabel('Label', { exact: true }).inputValue(), '서울');
+  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+  const pending = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export PPTX' }).click();
+  const file = await pending;
+  const JSZip = (await import('jszip')).default;
+  const zip = await JSZip.loadAsync(await readFile(await file.path()));
+  const map = await zip.file('ppt/slides/slide1.xml').async('string');
+  const rels = await zip.file('ppt/slides/_rels/slide1.xml.rels').async('string');
+  const text = await zip.file('ppt/slides/slide2.xml').async('string');
+  assert.match(map, /<p:pic>/);
+  assert.doesNotMatch(rels, /TargetMode="External"/);
+  assert.ok(Object.keys(zip.files).some(name => /^ppt\/media\/.+\.png$/.test(name)));
+  const objects = await page.evaluate(xml => {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    return [...doc.getElementsByTagName('p:sp')].map(node => [
+      node.getElementsByTagName('p:cNvPr')[0]?.getAttribute('name'),
+      node.getElementsByTagName('a:t')[0]?.textContent ?? null,
+    ]);
+  }, map);
+  assert.ok(objects.some(([name, text]) => name === 'geonames-1835848' && text === null));
+  assert.ok(objects.some(([name, text]) => name === 'geonames-1835848:label' && text === '서울'));
+  assert.match(text, /대한민국의 수도/);
+  assert.match(text, /GeoNames/);
+  const bounds = width => requests.find(p => +p.get('WIDTH') === width).get('BBOX').split(',').map(Number);
+  bounds(1080).forEach((value, i) => assert.ok(Math.abs(value - bounds(2160)[i]) < .000001));
+});
+
+scenario('place-chat', 'new place deck does not export a failed WMS background', async ({ page, open }) => {
+  const downloads = [];
+  page.on('download', download => downloads.push(download));
+  await open('place-broken');
+  await sendPrompt(page, seoulPrompt);
+  await waitForDeck(page, 2);
+  await page.getByRole('button', { name: 'Export PPTX' }).click();
+  await page.locator('.toast').getByText('Map background could not be loaded.').waitFor();
+  assert.equal(downloads.length, 0);
+});
+
 scenario('pptx', 'PPTX preserves map registration and native objects', async ({ page, open, requests }) => {
   await open('pptx');
   await page.locator('.stage [data-map-background]').waitFor();

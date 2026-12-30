@@ -1,3 +1,4 @@
+import { placeExplanation, resolvePlaceDeckRequest } from '@ppt-agent/places';
 import { agentFields, agentIds, maxReviews } from './agents.js';
 import { buildDemo, normalizeSlide } from './deck.js';
 import { canvasLayers, partialLayers, planDrawing } from './drawing.js';
@@ -5,6 +6,9 @@ import { captureDeck } from './capture.jsx';
 import { reviewDemo, reviseDemo } from './review.js';
 import { assertMapSafePlan, designContextDeck, reviewContextDeck } from './map-agent-deck.js';
 import { isMapSlide } from './map-input.js';
+import { buildPlaceMapSlide } from './place-deck.js';
+
+const maxSlides = 12;
 
 function delay(ms, signal) {
   signal.throwIfAborted();
@@ -51,16 +55,24 @@ async function* requestEvents(path, body, { signal, apiBase, fetcher }) {
   }
 }
 
-async function* demoDraft({ prompt, deck, active, korean, signal }) {
-  const result = buildDemo(prompt, deck, active);
+async function* demoDraft({ prompt, deck, active, korean, signal }, placeDraft) {
+  const { operation, title, slides } = placeDraft ? {
+    operation: placeDraft.operation,
+    title: placeDraft.operation === 'append' ? deck.title : korean ? placeDraft.place.name : placeDraft.place.englishName,
+    slides: placeExplanation(placeDraft.place, placeDraft.count - 1, korean).map((text, offset) => ({
+      ...text, name: text.title.slice(0, 55), layout: offset ? 'cards' : 'statement', theme: 'mint',
+    })),
+  } : buildDemo(prompt, deck, active);
   const message = korean
     ? '데모 레이아웃으로 초안을 그리고 화면을 검토할게요.'
     : 'I’ll draw the draft with demo layouts and check how the slides fit.';
-  yield { type: 'plan', operation: result.operation, count: result.slides.length, title: result.title, message };
-  for (const [offset, slide] of result.slides.entries()) {
+  const mapCount = placeDraft ? 1 : 0;
+  yield { type: 'plan', operation, count: slides.length + mapCount, title, message };
+  if (placeDraft) yield { type: 'map-place', offset: 0, placeId: placeDraft.place.id };
+  for (const [offset, slide] of slides.entries()) {
     for (const agent of agentIds) {
       await delay(30, signal);
-      yield { type: 'part', agent, offset, fields: agentFields(agent, slide) };
+      yield { type: 'part', agent, offset: offset + mapCount, fields: agentFields(agent, slide) };
     }
   }
 }
@@ -90,9 +102,10 @@ function reconcileCopy(slide, title) {
   return slide;
 }
 
-async function draft(input, { update, preview, openCanvas }) {
+async function draft(input, { update, preview, openCanvas }, placeDraft) {
   const { prompt, deck, active, signal, korean, remote } = input;
-  const events = remote ? requestEvents('/design', { prompt, deck: designContextDeck(deck), active }, input) : demoDraft(input);
+  const events = remote ? requestEvents('/design', { prompt, deck: designContextDeck(deck), active }, input) : demoDraft(input, placeDraft);
+  const invalidMap = () => new Error(korean ? '요청한 장소와 지도 응답이 일치하지 않습니다.' : 'The map response does not match the requested place.');
   let plan;
   let first;
   let total;
@@ -104,12 +117,13 @@ async function draft(input, { update, preview, openCanvas }) {
   for await (const event of events) {
     signal.throwIfAborted();
     if (event.type === 'plan' && !plan) {
+      if (placeDraft && (event.operation !== placeDraft.operation || event.count !== placeDraft.count)) throw invalidMap();
       assertMapSafePlan(deck, active, event.operation);
       plan = event;
       const slides = plan.operation === 'deck' ? [] : [...deck.slides];
       first = plan.operation === 'append' ? slides.length : plan.operation === 'slide' ? active : 0;
       total = Math.max(slides.length, first + plan.count);
-      if (!Number.isInteger(plan.count) || plan.count < 1 || total > 12) {
+      if (!Number.isInteger(plan.count) || plan.count < 1 || total > maxSlides) {
         throw new Error(korean ? '덱에는 최대 12장까지 추가할 수 있습니다.' : 'A deck can have up to 12 slides.');
       }
       pending = Array.from({ length: plan.count }, () => ({}));
@@ -119,7 +133,16 @@ async function draft(input, { update, preview, openCanvas }) {
       continue;
     }
 
+    if (event.type === 'map-place') {
+      if (!placeDraft || !plan || written !== 0 || event.offset !== 0 || event.placeId !== placeDraft.place.id) throw invalidMap();
+      nextDeck.slides[first] = buildPlaceMapSlide(placeDraft.place, placeDraft.sourceId, korean);
+      written++;
+      preview({ deck: nextDeck, index: first, total });
+      continue;
+    }
+
     const { agent, fields, offset } = event;
+    if (placeDraft && (!written || offset === 0 || (agent === 'visual' && !placeLayout(fields?.layout)))) throw invalidMap();
     if (!plan || event.type !== 'part' || !agentIds.includes(agent) || !Number.isInteger(offset) ||
         !pending[offset] || pending[offset][agent]) throw new Error('Unexpected drawing update.');
     pending[offset][agent] = agentFields(agent, fields);
@@ -139,7 +162,7 @@ async function draft(input, { update, preview, openCanvas }) {
         ...(parts.headline && parts.body),
       };
       const slides = [...nextDeck.slides];
-      const merged = complete && remote ? reconcileCopy(slide, nextDeck.title) : slide;
+      const merged = complete && remote && !placeDraft ? reconcileCopy(slide, nextDeck.title) : slide;
       slides[index] = complete ? normalizeSlide(merged) : merged;
       const frameDeck = { title: nextDeck.title, slides };
       const layers = canvasLayers(slides[index], index, total);
@@ -162,8 +185,9 @@ async function draft(input, { update, preview, openCanvas }) {
     }
   }
   if (!plan || written !== plan.count) throw new Error('Incomplete draft.');
-  const editableSlides = pending.map((_, offset) => first + offset);
-  return { deck: nextDeck, editableSlides, plan };
+  const mapCount = placeDraft ? 1 : 0;
+  const editableSlides = Array.from({ length: plan.count - mapCount }, (_, offset) => first + mapCount + offset);
+  return { deck: nextDeck, editableSlides, plan, first };
 }
 
 async function* demoReview(request, input) {
@@ -183,8 +207,13 @@ function beats(candidate, best) {
   return candidate.review.findings.length <= best.review.findings.length;
 }
 
-async function reviewDeck(draft, input, { preview, update }) {
-  const { prompt, korean, vision, signal } = input;
+const placeLayout = layout => layout === 'statement' || layout === 'cards';
+
+async function reviewDeck(draft, input, { preview, update }, placeDraft) {
+  const { korean, vision, signal } = input;
+  const prompt = placeDraft
+    ? korean ? `${placeDraft.place.name} 장소 소개` : `${placeDraft.place.englishName} place overview`
+    : input.prompt;
   const { editableSlides, plan } = draft;
   let deck = draft.deck;
   const seen = new Set();
@@ -201,7 +230,8 @@ async function reviewDeck(draft, input, { preview, update }) {
     const capture = await captureDeck(context.deck, context.editableSlides, input);
     const last = history.at(-1);
     const previous = last && { ...last, findings: last.findings.map(f => ({ ...f, index: context.toWire(f.index) })) };
-    const request = { prompt, deck: context.deck, editableSlides: context.editableSlides, operation: plan.operation, round, previous, ...capture };
+    const request = { prompt, deck: context.deck, editableSlides: context.editableSlides, operation: plan.operation, round, previous,
+      ...(placeDraft && { preservePlaceCopy: true }), ...capture };
     const events = input.remote ? requestEvents('/review', request, input) :
       demoReview(request, { ...input, operation: plan.operation });
     const changes = new Map();
@@ -219,7 +249,12 @@ async function reviewDeck(draft, input, { preview, update }) {
         const slide = normalizeSlide(event.slide);
         if (!slide || isMapSlide(slide) || !editableSlides.includes(index) || changes.has(index) ||
             !review?.findings.some(f => f.index === index)) throw new Error('Unexpected slide revision.');
-        if (JSON.stringify(slide) !== JSON.stringify(deck.slides[index])) changes.set(index, slide);
+        const before = deck.slides[index];
+        const after = placeDraft ? {
+          ...before, theme: slide.theme, layout: placeLayout(slide.layout) ? slide.layout : before.layout,
+          ...(slide.textScale && { textScale: slide.textScale }),
+        } : slide;
+        if (JSON.stringify(after) !== JSON.stringify(before)) changes.set(index, after);
       } else throw new Error('Unexpected review event.');
     }
     if (!review) throw new Error('Incomplete visual review.');
@@ -247,8 +282,15 @@ async function reviewDeck(draft, input, { preview, update }) {
 }
 
 export async function createDeck(input, controls) {
-  const proposal = await draft(input, controls);
-  const result = await reviewDeck(proposal, input, controls);
+  const request = resolvePlaceDeckRequest(input.prompt, input.deck.slides.length, maxSlides);
+  if (request.kind === 'rejected') throw new Error(request.message);
+  const source = request.kind === 'place' ? input.mapSources?.[0] : undefined;
+  if (request.kind === 'place' && !source) throw new Error(input.korean
+    ? '지도 배경이 설정되지 않았습니다. 이 편집기에 WMS 배경을 등록해 주세요.'
+    : 'No map background is configured. Register a WMS background in this editor.');
+  const placeDraft = source && { ...request, sourceId: source.id };
+  const proposal = await draft(input, controls, placeDraft);
+  const result = await reviewDeck(proposal, input, controls, placeDraft);
   input.signal.throwIfAborted();
-  return { ...result, plan: proposal.plan, first: proposal.editableSlides[0] };
+  return { ...result, plan: proposal.plan, first: proposal.first };
 }
