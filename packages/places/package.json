@@ -1,0 +1,7 @@
+{
+  "name": "@ppt-agent/places",
+  "version": "0.1.0",
+  "type": "module",
+  "files": ["index.js", "index.d.ts", "catalogue.js", "records.js", "README.md"],
+  "exports": { ".": { "types": "./index.d.ts", "import": "./index.js" } }
+}
