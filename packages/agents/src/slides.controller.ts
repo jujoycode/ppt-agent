@@ -67,11 +67,15 @@ export class SlidesController {
         signal.throwIfAborted();
         timer.refresh();
         if (event.type === 'stage') stage = String(event.stage);
-        res.write(JSON.stringify(event) + '\n');
+        const line = JSON.stringify(event) + '\n';
+        if (event.type === 'error') res.end(line);
+        else res.write(line);
       };
       await work(selected, signal, emit);
-      emit({ type: 'done' });
-      res.end();
+      if (!res.writableEnded) {
+        emit({ type: 'done' });
+        res.end();
+      }
     } catch (error) {
       if (res.destroyed) return;
       if (!res.headersSent) throw error;

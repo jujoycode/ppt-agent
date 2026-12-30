@@ -54,7 +54,7 @@ llama-server -m /path/to/qwen3.gguf -a qwen3-1.7b --host 127.0.0.1 --port 11434 
 | --- | --- |
 | `GET /api/status` | `mode`는 `llm`, `offline`, `demo` 중 하나입니다. `llm`일 때 `model`과 `vision`을 함께 제공합니다. |
 | `POST /api/design` | `{ prompt, deck, active }`를 받아 `plan`, 역할별 `part`, `done` 이벤트를 보냅니다. |
-| `POST /api/review` | `{ prompt, deck, editableSlides, round, measurements, images, previous?, operation? }`를 받아 `review`, 필요 시 `stage`, `revision`과 마지막 `done`을 보냅니다. |
+| `POST /api/review` | `{ prompt, deck, editableSlides, round, measurements, images, previous?, operation?, preservePlaceCopy? }`를 받아 `review`, 필요 시 `stage`, `revision`과 마지막 `done`을 보냅니다. |
 
 아래 경로는 데모 서버 기준입니다. 두 POST 응답은 한 줄에 이벤트 하나를 담는 `application/x-ndjson`입니다. 전송 시작 전의 잘못된 입력은 HTTP 400, 모델 연결 실패는 HTTP 503입니다. 전송을 시작한 뒤의 오류는 `error` 이벤트로 종료합니다. 브라우저가 연결을 닫으면 진행 중인 모델 요청을 취소합니다.
 
@@ -62,5 +62,7 @@ llama-server -m /path/to/qwen3.gguf -a qwen3-1.7b --host 127.0.0.1 --port 11434 
 2. **작성** 단계에서 디자인, 제목, 본문, 라벨 담당이 병렬로 호출됩니다. 모델 문맥을 줄이기 위해 최대 세 장씩 작성합니다. 역할별 응답은 스키마 검증을 거친 직후 슬라이드별 이벤트로 보냅니다.
 3. **검토** 단계에서 피드백과 실제 글자 영역 측정값을 병합합니다. 텍스트 모드는 `images: []`를 사용하고 비전 모드에서는 슬라이드당 JPEG 한 개가 필요합니다. 90점 이상이고 남은 지적이 없으면 통과합니다.
 4. **수정** 단계에서는 지적된 편집 대상만 다시 작성합니다. 브라우저가 다시 그려 측정하고 최대 세 번까지 검토합니다. 변경이 없거나 같은 버전이 반복되면 중지하고 가장 나은 검토본을 유지합니다.
+
+지명으로 지도와 설명을 함께 요청하면 `plan` 다음에 `{ type: "map-place", offset: 0, placeId }` 이벤트가 옵니다. `plan.count`에 지도 1장이 포함되고, 설명 `part`의 오프셋은 1부터 시작합니다. 모델이 좌표를 작성하지 않으며 클라이언트가 같은 장소 목록과 등록된 WMS로 지도를 만듭니다. 설명 슬라이드만 검토하고, `preservePlaceCopy: true`이면 검토 후에도 확인된 문구를 그대로 둡니다.
 
 모델 입력과 출력은 `src/contracts.ts` 및 서비스별 Zod 스키마로 검사합니다. 실제 사용자에게 공개할 때는 인증, 사용자별 사용량 제한, 접근 제어를 게이트웨이에 추가하세요. 이미지 검토 시 덱 전체의 화면과 내용이 지정한 모델 서버에 전달되므로 신뢰할 수 있는 서버만 사용하세요.

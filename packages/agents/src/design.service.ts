@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { DesignRequest, Emit, layout, MAX_SLIDES, operation, theme } from './contracts';
 import { ModelService } from './model.service';
+import { emitPlaceDesign } from './place-design';
 
 const roles = {
   visual: {
@@ -41,6 +42,7 @@ export class DesignService {
   constructor(private readonly llm: ModelService) {}
 
   async draw(input: DesignRequest, model: string, signal: AbortSignal, emit: Emit) {
+    if (await emitPlaceDesign(input, model, this.llm, signal, emit)) return;
     const { deck, active, prompt } = input;
     const korean = /[가-힣]/.test(prompt);
     const language = korean ? '모든 제목, 본문, 라벨은 자연스러운 한국어로 작성하세요.' : 'Use the language of the request.';

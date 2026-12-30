@@ -48,6 +48,13 @@ before(async () => {
     };
     if (behavior === 'invalid') results.visual.slides[0].theme = 'unknown';
     if (behavior === 'outside') results.review.findings = [{ index: 0, feedback: 'Wrong slide' }];
+    if (behavior === 'place') results.visual.slides = [
+      { layout: 'statement', theme: 'mint' }, { layout: 'cards', theme: 'lavender' },
+    ];
+    if (behavior === 'grounded') {
+      results.review = { summary: 'Improve spacing', score: 75, findings: [{ index: 1, feedback: 'Improve spacing' }] };
+      results.revision = { ...sample, title: 'A different city', subtitle: '500 flights today', layout: 'cards' };
+    }
     if (['visual','headline','labels','body'].includes(role)) {
       concurrent = Math.max(concurrent, ++workers);
       await new Promise(resolve => setTimeout(resolve, 40));
@@ -161,4 +168,48 @@ test('client cancellation terminates the upstream inference', { timeout: 8000 },
   controller.abort();
   await closed;
   assert.equal(response.status, 200);
+});
+
+test('streams map place plus grounded text for a mixed request', async () => {
+  const n = calls.length;
+  behavior = 'place';
+  try {
+    const result = await events('design', {
+      ...design, deck: { title: 'Untitled', slides: [] },
+      prompt: '지도에 서울을 표시하고 서울을 설명하는 PPT를 3장 만들어줘',
+    });
+    assert.equal(result[0].count, 3);
+    assert.deepEqual(result[1], { type: 'map-place', offset: 0, placeId: 'geonames-1835848' });
+    for (const offset of [1, 2]) {
+      const parts = result.filter(frame => frame.type === 'part' && frame.offset === offset);
+      assert.deepEqual(parts.map(frame => frame.agent).sort(), ['body', 'headline', 'labels', 'visual']);
+      assert.match(parts.find(frame => frame.agent === 'headline').fields.title, /서울/);
+      assert.match(parts.find(frame => frame.agent === 'body').fields.details.join(' '), /GeoNames/);
+    }
+    assert.equal(result.at(-1).type, 'done');
+    const sent = calls.slice(n);
+    assert.deepEqual(sent.map(call => call.role), ['visual']);
+    assert.doesNotMatch(sent[0].content, /37\.566|126\.9784|sourceId|https?:/);
+  } finally { behavior = undefined; }
+});
+
+test('rejects unlisted place before generating slide parts', async () => {
+  const n = calls.length;
+  const result = await events('design', { ...design, deck: { title: 'Untitled', slides: [] },
+    prompt: '지도에 미수록공항을 표시하고 미수록공항을 설명하는 PPT를 만들어줘' });
+  assert.deepEqual(result.map(frame => frame.type), ['error']);
+  assert.match(result[0].error, /장소를 찾지 못했습니다/);
+  assert.equal(calls.length, n);
+});
+
+test('grounded review cannot replace facts', async () => {
+  const text = { ...sample, layout: 'statement', title: '서울', subtitle: '대한민국의 수도', details: ['출처|GeoNames'] };
+  behavior = 'grounded';
+  try {
+    const result = await events('review', { ...review, deck: { ...deck, slides: [sample, text] }, preservePlaceCopy: true,
+      measurements: [{ index: 1, feedback: 'Text is clipped', clipped: ['subtitle'] }] });
+    assert.deepEqual(result.find(frame => frame.type === 'revision').slide, {
+      ...text, layout: 'cards', textScale: { subtitle: .85 },
+    });
+  } finally { behavior = undefined; }
 });

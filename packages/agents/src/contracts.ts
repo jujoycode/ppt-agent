@@ -33,6 +33,7 @@ const previous = z.object({
 });
 export const reviewRequest = z.object({
   prompt, deck, operation: operation.default('deck'),
+  preservePlaceCopy: z.boolean().optional(),
   round: z.number().int().min(1).max(MAX_REVIEWS),
   editableSlides: z.array(index).min(1).max(MAX_SLIDES),
   measurements: z.array(measurement).max(36),

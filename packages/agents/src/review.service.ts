@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { Emit, layout, MAX_REVIEWS, PASS_SCORE, ReviewRequest, slide, theme } from './contracts';
 import { ModelSelection, ModelService } from './model.service';
+import { placeVisual } from './place-design';
 
 const reviewOutput = z.object({
   summary: z.string().min(1).max(140),
@@ -20,7 +21,7 @@ export class ReviewService {
   constructor(private readonly llm: ModelService) {}
 
   async assess(input: ReviewRequest, selected: ModelSelection, signal: AbortSignal, emit: Emit) {
-    const { images, previous, ...context } = input;
+    const { images, previous, preservePlaceCopy, ...context } = input;
     const { deck, editableSlides, measurements, round, prompt } = context;
     const language = /[가-힣]/.test(prompt) ? '한국어로 작성하세요.' : 'Reply in the user’s language.';
     const policy = selected.visionModel
@@ -61,9 +62,13 @@ export class ReviewService {
     for (const index of new Set(findings.map(finding => finding.index))) {
       const before = deck.slides[index];
       const issues = findings.filter(f => f.index === index).map(f => f.feedback);
-      const result = await this.llm.generate(selected.model, 'revision',
-        'Fix only these issues. Preserve meaning, facts and all unaffected fields. Shorten clipped text. ' + language,
-        { prompt, slide: before, issues }, revised, signal);
+      const brief = { prompt, slide: before, issues };
+      const result = preservePlaceCopy
+        ? await this.llm.generate(selected.model, 'revision', 'Improve the presentation style without changing any text. ' + language,
+          brief, placeVisual, signal)
+        : await this.llm.generate(selected.model, 'revision',
+          'Fix only these issues. Preserve meaning, facts and all unaffected fields. Shorten clipped text. ' + language,
+          brief, revised, signal);
       const after = slide.parse({ ...before, ...result });
       for (const issue of measurements.filter(m => m.index === index)) {
         for (const key of issue.clipped ?? []) {
