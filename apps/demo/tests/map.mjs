@@ -149,6 +149,62 @@ scenario('editor', 'cancel does not publish map edits', async ({ page, open }) =
   assert.match(await page.locator('.stage').textContent(), /Origin/);
 });
 
+scenario('editor', 'a stale image from the same source does not clear the current WMS error', async ({ page, open }) => {
+  await open('map');
+  await page.locator('.stage [data-map-background]').waitFor();
+  let released;
+  const deferred = new Promise(resolve => { released = resolve; });
+  const started = page.waitForRequest(request => {
+    const url = new URL(request.url());
+    const width = +url.searchParams.get('WIDTH');
+    return url.pathname === '/wms' && width > 0 && width !== 1080 && width !== 216;
+  });
+  let latest;
+  await page.route('**/wms?*', async route => {
+    const params = new URL(route.request().url()).searchParams;
+    const width = +params.get('WIDTH');
+    if (width === 1080 || width === 216) return route.fallback();
+    if (!latest) {
+      latest = route.request().url();
+      await deferred;
+      await route.fulfill({ contentType: 'image/png', body: png(width, +params.get('HEIGHT'), 224) });
+    } else {
+      await route.fulfill({ contentType: 'text/xml', body: '<ServiceException>New extent failed</ServiceException>' });
+    }
+  });
+  await page.getByRole('button', { name: 'Options for slide 1' }).click();
+  await page.getByRole('menuitem', { name: 'Edit slide' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit map slide' });
+  const originalRequest = (await started).url();
+  const response = page.waitForResponse(r => r.url() === originalRequest);
+  try {
+    await dialog.locator('button[title="Zoom in"]').click();
+    await dialog.getByText('Map background could not be loaded.').waitFor();
+  } finally { released(); }
+  await response;
+  await page.waitForLoadState('networkidle');
+  assert.ok(await dialog.getByText('Map background could not be loaded.').isVisible());
+});
+
+scenario('editor', 'resizing the dialog does not change the saved geographic bounds', async ({ page, open }) => {
+  await open('resize');
+  await page.waitForFunction(() => localStorage.getItem('map-resize-test') !== null);
+  const original = await page.evaluate(() => JSON.parse(localStorage.getItem('map-resize-test')).deck.slides[0].map.extent);
+  await page.getByRole('button', { name: 'Options for slide 1' }).click();
+  await page.getByRole('menuitem', { name: 'Edit slide' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Edit map slide' });
+  const viewport = dialog.getByLabel('Map preview');
+  await viewport.locator('.ol-layer canvas').waitFor();
+  const initialWidth = (await viewport.boundingBox()).width;
+  await page.setViewportSize({ width: 930, height: 930 });
+  await page.waitForFunction(width => document.querySelector('.ppt-map-target').clientWidth < width - 20, initialWidth);
+  await viewport.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  await dialog.getByLabel('Title', { exact: true }).fill('Resized map');
+  await dialog.getByRole('button', { name: 'Save slide' }).click();
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('map-resize-test')).deck.slides[0].title === 'Resized map');
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('map-resize-test')).deck.slides[0].map.extent), original);
+});
+
 scenario('editor', 'unconfigured host does not expose map creation', async ({ page, open }) => {
   await open('text');
   await page.getByRole('button', { name: 'Add slide', exact: true }).click();

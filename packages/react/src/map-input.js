@@ -3,7 +3,7 @@ import { fromLonLat } from 'ol/proj.js';
 const limitLatitude = 85.05112878;
 const maxFeatures = 48;
 const maxVertices = 2048;
-const decimal = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*,\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+))$/;
+const decimal = /^([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)\s*,\s*([+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?)$/i;
 const dms = /^(\d{2})(\d{2})(\d{2}(?:\.\d+)?)([NS])(?:\s*,\s*|\s+)(\d{3})(\d{2})(\d{2}(?:\.\d+)?)([EW])$/i;
 const samePoint = (a, b) => a.lat === b.lat && a.lon === b.lon;
 const validCoordinate = p => Number.isFinite(p?.lat) && Math.abs(p.lat) <= limitLatitude &&

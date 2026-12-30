@@ -38,7 +38,9 @@ export async function startEmbeddedHost({ hostEntry = 'tests/host.jsx', base = '
       'output { display: none; }',
     ].join('\n'));
     const config = { configFile: false, root, base, logLevel: 'error' };
-    await build({ ...config, resolve: { alias: { '@': join(root, 'kit') } }, plugins: [react(), tailwindcss()] });
+    const peerRoot = process.env.TEST_REACT_ROOT;
+    const peerAliases = peerRoot ? Object.fromEntries(['react', 'react-dom', 'scheduler'].map(name => [name, resolve(peerRoot, name)])) : {};
+    await build({ ...config, resolve: { alias: { '@': join(root, 'kit'), ...peerAliases } }, plugins: [react(), tailwindcss()] });
     server = await preview({ ...config, preview: { host: '127.0.0.1', port: 0 } });
     return { url: server.resolvedUrls.local[0], close };
   } catch (error) {

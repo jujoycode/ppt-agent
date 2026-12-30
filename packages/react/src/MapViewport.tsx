@@ -1,6 +1,7 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Map from 'ol/Map.js';
 import View from 'ol/View.js';
+import type ImageWrapper from 'ol/Image.js';
 import ImageLayer from 'ol/layer/Image.js';
 import ImageSource from 'ol/source/Image.js';
 import DragPan from 'ol/interaction/DragPan.js';
@@ -23,13 +24,13 @@ export default function MapViewport({ slide, source, onExtentChange }: {
   const target = useRef<HTMLDivElement>(null);
   const [extent, setExtent] = useState<MapExtent>();
   const [failed, setFailed] = useState<MapSource>();
-  const initialView = useEffectEvent(() => fitMapExtent(slide.map.extent));
-  const commitView = useEffectEvent(onExtentChange);
+  const currentProps = useRef({ extent: slide.map.extent, onExtentChange });
+  useLayoutEffect(() => { currentProps.current = { extent: slide.map.extent, onExtentChange }; }, [slide.map.extent, onExtentChange]);
   const scene = useMemo(() => buildMapScene(extent ? { ...slide, map: { ...slide.map, extent } } : slide), [extent, slide]);
 
   useEffect(() => {
     if (!target.current) return;
-    const initial = initialView();
+    const initial = fitMapExtent(currentProps.current.extent);
     const controller = new AbortController();
     const images = new ImageSource({ projection: 'EPSG:3857', loader: createMapImageLoader(source, controller.signal) });
     const view = new View({ projection: 'EPSG:3857', enableRotation: false, center: getCenter(initial),
@@ -38,32 +39,35 @@ export default function MapViewport({ slide, source, onExtentChange }: {
     // The first drag must work even when a coordinate field has focus.
     interactions.push(new DragPan());
     const map = new Map({ target: target.current, view, interactions, layers: [new ImageLayer({ source: images })] });
-    let appliedInitial = false;
     let lastCommitted = initial;
+    let fittedExtent: MapExtent | undefined;
+    let latestImage: ImageWrapper | undefined;
     function current() {
       const size = map.getSize();
       if (!size || size[0] < 1 || size[1] < 1) return;
       return fitMapExtent(view.calculateExtent(size) as MapExtent);
     }
-    function applyInitial() {
+    function preserveExtent() {
       const size = map.getSize();
-      if (appliedInitial || !size || size[0] < 1 || size[1] < 1) return;
-      view.fit(initial, { size });
-      lastCommitted = current() ?? initial;
-      appliedInitial = true;
+      if (!size || size[0] < 1 || size[1] < 1) return;
+      view.fit(lastCommitted, { size });
+      fittedExtent = current();
     }
-    const listeners = [map.on('change:size', applyInitial), map.on('postrender', () => {
+    const listeners = [map.on('change:size', preserveExtent), map.on('postrender', () => {
       const next = current();
       if (next) setExtent(prev => sameExtent(prev, next) ? prev : next);
     }), map.on('moveend', () => {
       const next = current();
-      if (next && !sameExtent(lastCommitted, next)) {
+      if (next && !sameExtent(fittedExtent, next) && !sameExtent(lastCommitted, next)) {
         lastCommitted = next;
-        commitView(next);
+        currentProps.current.onExtentChange(next);
       }
-    }), images.on('imageloaderror', () => { if (!controller.signal.aborted) setFailed(source); }),
-    images.on('imageloadend', () => setFailed(prev => prev === source ? undefined : prev))];
-    applyInitial();
+    }), images.on('imageloadstart', event => { latestImage = event.image; }),
+    images.on('imageloaderror', event => { if (event.image === latestImage) setFailed(source); }),
+    images.on('imageloadend', event => {
+      if (event.image === latestImage) setFailed(prev => prev === source ? undefined : prev);
+    })];
+    preserveExtent();
     return () => {
       unByKey(listeners);
       controller.abort();

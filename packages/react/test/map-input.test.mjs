@@ -18,6 +18,12 @@ test('coordinate rows are atomic and never swapped', () => {
   assert.equal('points' in result, false);
 });
 
+test('coordinates formatted by JavaScript stay editable after reopening', () => {
+  const points = [point(0.0000001, 127), point(-0.000000001, 0.00000002)];
+  const serialized = points.map(({ lat, lon }) => `${lat},${lon}`).join('\n');
+  assert.deepEqual(mapInput.parseCoordinateRows(serialized), { ok: true, points });
+});
+
 test('coordinate parser rejects invalid numbers, DMS fields, and arc instructions', () => {
   for (const input of ['Infinity,127', '37.5,181', '90,127', '376000N 1270000E', '373060N 1270000E', '373000N 1270000E - 3 NM arc', '   ']) {
     assert.equal(mapInput.parseCoordinateRows(input).ok, false, input);

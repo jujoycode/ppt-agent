@@ -46,6 +46,21 @@ test('route segments and aircraft retain direction after clipping', () => {
   close(aircraft.headingDeg, 90);
 });
 
+test('circle fill extends toward an enclosed pole', () => {
+  for (const hemisphere of [1, -1]) {
+    const [_, lowY] = fromLonLat([0, 84 * hemisphere]);
+    const [__, highY] = fromLonLat([0, 85 * hemisphere]);
+    const extent = [-700000, Math.min(lowY, highY), 700000, Math.max(lowY, highY)];
+    const { frame, items } = build(extent, [make('circle', { center: geo([0, 80 * hemisphere]), radiusNm: 1000 })]);
+    assert.equal(items.length, 1, 'interior is present even when the perimeter is outside the view');
+    const ring = items[0].polygons[0][0];
+    close(Math.min(...ring.map(p => p[0])), frame.x);
+    close(Math.max(...ring.map(p => p[0])), frame.x + frame.width);
+    close(Math.min(...ring.map(p => p[1])), frame.y);
+    close(Math.max(...ring.map(p => p[1])), frame.y + frame.height);
+  }
+});
+
 test('circle radius is geodesic', () => {
   const extent = scene.defaultMapExtent();
   const center = [127, 37];

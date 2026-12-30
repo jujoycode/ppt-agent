@@ -42,7 +42,8 @@ function Host() {
   const initialProject = { deck: { title: 'Map briefing', slides } };
   return <main><PptEditor className="map-host" style={{ height: 780 }} mapSources={mode === 'text' ? [] : sources}
     apiBase={mode === 'agent' ? '/model' : undefined}
-    storageKey={mode === 'editor' ? 'map-editor-test' : undefined} initialProject={initialProject} onProjectChange={setProject} />
+    storageKey={mode === 'editor' ? 'map-editor-test' : mode === 'resize' ? 'map-resize-test' : undefined}
+    initialProject={initialProject} onProjectChange={setProject} />
     <output>{JSON.stringify(project)}</output></main>;
 }
 

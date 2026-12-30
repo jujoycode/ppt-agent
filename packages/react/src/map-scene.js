@@ -1,5 +1,5 @@
 import { fromLonLat } from 'ol/proj.js';
-import { offset } from 'ol/sphere.js';
+import { getDistance, offset } from 'ol/sphere.js';
 import polygonClipping from 'polygon-clipping';
 
 /** @typedef {[number, number]} XY */
@@ -17,6 +17,7 @@ export const mapKindName = { point: 'Position', route: 'Route', polygon: 'Airspa
 const mapRatio = MAP_FRAME.width / MAP_FRAME.height;
 const nauticalMile = 1852;
 const radians = Math.PI / 180;
+const worldWidth = 2 * fromLonLat([180, 0])[0];
 const sameXY = (a, b) => a[0] === b[0] && a[1] === b[1];
 const project = ({ lon, lat }) => fromLonLat([lon, lat]);
 const references = [
@@ -103,6 +104,35 @@ function clipRoute(points, box) {
   return paths;
 }
 
+function circleCopies(center, radiusNm, extent) {
+  const origin = [center.lon, center.lat];
+  const radius = radiusNm * nauticalMile;
+  const ring = [];
+  let previous = center.lon;
+  for (let i = 0; i < 96; i++) {
+    const [lon, lat] = offset(origin, radius, i / 96 * 2 * Math.PI);
+    previous = lon + Math.round((previous - lon) / 360) * 360;
+    ring.push(fromLonLat([previous, lat]));
+  }
+  const pole = Math.sign(center.lat);
+  const first = ring[0];
+  if (pole && getDistance(origin, [center.lon, pole * 90]) < radius) {
+    // The boundary winds around the pole. Close toward the pole, not directly across longitude.
+    const endX = first[0] + Math.round((ring.at(-1)[0] - first[0]) / worldWidth) * worldWidth;
+    const cap = pole * Math.max(Math.abs(extent[1]), Math.abs(extent[3]), ...ring.map(p => Math.abs(p[1])));
+    ring.push([endX, first[1]], [endX, cap], [first[0], cap]);
+  }
+  ring.push(first);
+  const minX = Math.min(...ring.map(p => p[0]));
+  const maxX = Math.max(...ring.map(p => p[0]));
+  const nearest = Math.round((extent[0] + extent[2] - minX - maxX) / (2 * worldWidth));
+  return [nearest - 1, nearest, nearest + 1].flatMap(wrap => {
+    const shift = wrap * worldWidth;
+    if (maxX + shift <= extent[0] || minX + shift >= extent[2]) return [];
+    return [[shift ? ring.map(([x, y]) => [x + shift, y]) : ring]];
+  });
+}
+
 /** @param {import('./types').MapSlide} slide
  * @returns {{extent: MapExtent, frame: typeof MAP_FRAME, items: MapSceneItem[], legend: MapLegendRow[]}}
  */
@@ -161,10 +191,16 @@ export function buildMapScene(slide) {
       }
       case 'circle':
       case 'polygon': {
-        const ring = kind === 'polygon' ? feature.points.map(project) : Array.from({ length: 96 }, (_, i) =>
-          fromLonLat(offset([feature.center.lon, feature.center.lat], feature.radiusNm * nauticalMile, i / 96 * 2 * Math.PI)));
-        ring.push(ring[0]);
-        const polygons = polygonClipping.intersection([ring], [frameRing]).map(poly => poly.map(line => line.map(toScene)));
+        let areas;
+        if (kind === 'polygon') {
+          const ring = feature.points.map(project);
+          ring.push(ring[0]);
+          areas = [[ring]];
+        } else {
+          areas = circleCopies(feature.center, feature.radiusNm, extent);
+        }
+        if (!areas.length) break;
+        const polygons = polygonClipping.intersection(areas, [frameRing]).map(poly => poly.map(line => line.map(toScene)));
         if (polygons.length) {
           const outline = polygons[0][0];
           const anchor = outline[Math.floor(outline.length / 2)];
