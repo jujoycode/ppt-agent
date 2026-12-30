@@ -30,6 +30,7 @@
     "html-to-image": "^2.2.4",
     "lucide-react": "^1.94.0",
     "ol": "^10.11.0",
+    "polygon-clipping": "^0.15.7",
     "pptxgenjs": "^4.0.1"
   }
 }
