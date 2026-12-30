@@ -154,3 +154,43 @@ scenario('editor', 'unconfigured host does not expose map creation', async ({ pa
   await page.getByRole('dialog', { name: 'Edit slide' }).waitFor();
   assert.equal(await page.getByRole('menuitem', { name: 'Add map slide' }).count(), 0);
 });
+
+scenario('agent', 'mixed review updates only the target text slide', async ({ page, open }) => {
+  const calls = [];
+  const review = { score: 60, passed: false, summary: 'Improve title', findings: [{ index: 1, feedback: 'Improve title' }] };
+  const revised = { layout: 'statement', theme: 'lavender', title: 'Corrected text', name: 'Corrected text', details: [] };
+  await page.route('**/model/*', async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/status')) return route.fulfill({ json: { mode: 'llm', vision: true } });
+    const body = route.request().postDataJSON();
+    calls.push({ path, body });
+    const events = path.endsWith('/design') ? [
+      { type: 'plan', operation: 'slide', title: 'Map briefing', count: 1, message: 'Designed' },
+      { type: 'part', agent: 'visual', offset: 0, fields: { layout: 'statement', theme: 'lavender' } },
+      { type: 'part', agent: 'headline', offset: 0, fields: { title: 'Review this title', name: 'Draft target' } },
+      { type: 'part', agent: 'body', offset: 0, fields: { subtitle: 'Test subtitle', details: [] } },
+      { type: 'part', agent: 'labels', offset: 0, fields: { kicker: '', footer: '' } },
+    ] : body.round === 1 ? [
+      { type: 'review', review }, { type: 'stage', stage: 'revise' }, { type: 'revision', index: 1, slide: revised },
+    ] : [{ type: 'review', review: { score: 96, passed: true, summary: 'Fits', findings: [] } }];
+    await route.fulfill({ contentType: 'application/x-ndjson', body: [...events, { type: 'done' }].map(JSON.stringify).join('\n') });
+  });
+  await open('agent');
+  await page.getByRole('button', { name: 'Slide 4: Draft target' }).click();
+  await page.getByLabel('Design prompt').fill('Edit this slide');
+  await page.getByRole('button', { name: 'Send prompt' }).click();
+  await page.locator('.stage .slide-title').getByText('Corrected text').waitFor();
+  await page.waitForFunction(() => JSON.parse(document.querySelector('output').textContent)?.deck.slides[3]?.title === 'Corrected text');
+  const finalDeck = JSON.parse(await page.locator('output').textContent()).deck;
+  assert.deepEqual(finalDeck.slides.map(slide => slide.title), ['Airspace example', 'Text example', 'Second map', 'Corrected text']);
+  assert.deepEqual(finalDeck.slides[0].map, finalDeck.slides[2].map);
+  assert.deepEqual(finalDeck.slides[0].map.features[0].position, { lat: 37.5, lon: 127 });
+  assert.deepEqual(calls.map(({ path }) => path), ['/model/design', '/model/review', '/model/review']);
+  assert.deepEqual(calls[0].body.deck.slides.map(slide => slide.title), ['Airspace example', 'Text example', 'Second map', 'Draft target']);
+  assert.equal(calls[0].body.active, 3);
+  for (const { body } of calls) assert.ok(body.deck.slides.every(slide => !('map' in slide)));
+  const reviews = calls.slice(1).map(entry => entry.body);
+  assert.deepEqual(reviews.map(body => body.images.length), [2, 2]);
+  assert.deepEqual(reviews.map(body => body.editableSlides), [[1], [1]]);
+  assert.equal(reviews[1].previous.findings[0].index, 1);
+});

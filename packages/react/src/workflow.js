@@ -3,6 +3,8 @@ import { buildDemo, normalizeSlide } from './deck.js';
 import { canvasLayers, partialLayers, planDrawing } from './drawing.js';
 import { captureDeck } from './capture.jsx';
 import { reviewDemo, reviseDemo } from './review.js';
+import { assertMapSafePlan, designContextDeck, reviewContextDeck } from './map-agent-deck.js';
+import { isMapSlide } from './map-input.js';
 
 function delay(ms, signal) {
   signal.throwIfAborted();
@@ -90,7 +92,7 @@ function reconcileCopy(slide, title) {
 
 async function draft(input, { update, preview, openCanvas }) {
   const { prompt, deck, active, signal, korean, remote } = input;
-  const events = remote ? requestEvents('/design', { prompt, deck, active }, input) : demoDraft(input);
+  const events = remote ? requestEvents('/design', { prompt, deck: designContextDeck(deck), active }, input) : demoDraft(input);
   let plan;
   let first;
   let total;
@@ -102,6 +104,7 @@ async function draft(input, { update, preview, openCanvas }) {
   for await (const event of events) {
     signal.throwIfAborted();
     if (event.type === 'plan' && !plan) {
+      assertMapSafePlan(deck, active, event.operation);
       plan = event;
       const slides = plan.operation === 'deck' ? [] : [...deck.slides];
       first = plan.operation === 'append' ? slides.length : plan.operation === 'slide' ? active : 0;
@@ -194,8 +197,11 @@ async function reviewDeck(draft, input, { preview, update }) {
     seen.add(JSON.stringify(deck));
     const reviewLabel = vision ? (korean ? '화면 검토' : 'Visual review') : (input.remote ? (korean ? '내용 및 레이아웃 검토' : 'Content and layout review') : (korean ? '레이아웃 검사' : 'Layout check'));
     update({ stage: 'review', round, label: reviewLabel + ' · ' + round + '/' + maxReviews });
-    const capture = await captureDeck(deck, editableSlides, input);
-    const request = { prompt, deck, editableSlides, operation: plan.operation, round, previous: history.at(-1), ...capture };
+    const context = reviewContextDeck(deck, editableSlides);
+    const capture = await captureDeck(context.deck, context.editableSlides, input);
+    const last = history.at(-1);
+    const previous = last && { ...last, findings: last.findings.map(f => ({ ...f, index: context.toWire(f.index) })) };
+    const request = { prompt, deck: context.deck, editableSlides: context.editableSlides, operation: plan.operation, round, previous, ...capture };
     const events = input.remote ? requestEvents('/review', request, input) :
       demoReview(request, { ...input, operation: plan.operation });
     const changes = new Map();
@@ -203,15 +209,15 @@ async function reviewDeck(draft, input, { preview, update }) {
     for await (const event of events) {
       signal.throwIfAborted();
       if (event.type === 'review') {
-        review = event.review;
+        review = { ...event.review, findings: event.review.findings.map(f => ({ ...f, index: context.fromWire(f.index) })) };
         history.push(review);
         update({ review: { ...review, history: [...history] } });
       } else if (event.type === 'stage' && event.stage === 'revise') {
         update({ stage: 'revise', label: korean ? '피드백 반영 중' : 'Applying feedback' });
       } else if (event.type === 'revision') {
-        const { index } = event;
+        const index = context.fromWire(event.index);
         const slide = normalizeSlide(event.slide);
-        if (!slide || !editableSlides.includes(index) || changes.has(index) ||
+        if (!slide || isMapSlide(slide) || !editableSlides.includes(index) || changes.has(index) ||
             !review?.findings.some(f => f.index === index)) throw new Error('Unexpected slide revision.');
         if (JSON.stringify(slide) !== JSON.stringify(deck.slides[index])) changes.set(index, slide);
       } else throw new Error('Unexpected review event.');

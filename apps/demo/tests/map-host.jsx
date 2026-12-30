@@ -28,8 +28,11 @@ function Probe() {
 
 function Host() {
   const [project, setProject] = useState(null);
-  const initialProject = { deck: { title: 'Map briefing', slides: [mode === 'text' || mode === 'editor' ? textSlide : mapSlide] } };
+  const slides = mode === 'agent' ? [mapSlide, textSlide, { ...mapSlide, title: 'Second map' }, { title: 'Draft target' }] :
+    [mode === 'text' || mode === 'editor' ? textSlide : mapSlide];
+  const initialProject = { deck: { title: 'Map briefing', slides } };
   return <main><PptEditor className="map-host" style={{ height: 780 }} mapSources={mode === 'text' ? [] : sources}
+    apiBase={mode === 'agent' ? '/model' : undefined}
     storageKey={mode === 'editor' ? 'map-editor-test' : undefined} initialProject={initialProject} onProjectChange={setProject} />
     <output>{JSON.stringify(project)}</output></main>;
 }

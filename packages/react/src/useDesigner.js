@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useDesignerApi } from './queries.js';
 import { playSlide } from './workflow.js';
+import { isMapSlide } from './map-input.js';
 
 const request = (...args) => fetch(...args);
 
@@ -33,7 +34,7 @@ export function useDesigner({ apiBase, fetcher, queryScope, deck, active, setPro
   }
 
   async function replay() {
-    if (!deck.slides[active] || stream.current) return;
+    if (!deck.slides[active] || isMapSlide(deck.slides[active]) || stream.current) return;
     const controller = new AbortController();
     stream.current = controller;
     setLive({ kind: 'replay', label: 'Drawing slide ' + (active + 1) });
