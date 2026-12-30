@@ -15,6 +15,15 @@ const mapSlide = { kind: 'map', title: 'Airspace example', map: { sourceId: 'pen
 ] } };
 const textSlide = { title: 'Text example' };
 const mode = new URLSearchParams(location.search).get('mode');
+const pt = (lat, lon) => ({ lat, lon });
+const pptxSlide = { ...mapSlide, map: { ...mapSlide.map, sourceId: mode === 'pptx-broken' ? 'broken' : mode === 'pptx-missing' ? 'missing' : 'peninsula',
+  features: [
+    ...mapSlide.map.features,
+    { kind: 'polygon', id: 'area-p1', label: 'Zone', color: '#21748d', points: [pt(35, 125), pt(36, 125), pt(36, 126)] },
+    { kind: 'route', id: 'route-h', label: 'Horizontal', color: '#664485', points: [pt(35, 127), pt(35, 130)], showAircraft: false },
+    { kind: 'route', id: 'route-v', label: 'Vertical', color: '#664485', points: [pt(35, 128), pt(38, 128)], showAircraft: false },
+    { kind: 'aircraft', id: 'aircraft-a1', label: 'Aircraft A1', color: '#664485', position: pt(36, 128), headingDeg: 45 },
+  ] } };
 
 function Probe() {
   const [sourceId, setSourceId] = useState('peninsula');
@@ -29,7 +38,7 @@ function Probe() {
 function Host() {
   const [project, setProject] = useState(null);
   const slides = mode === 'agent' ? [mapSlide, textSlide, { ...mapSlide, title: 'Second map' }, { title: 'Draft target' }] :
-    [mode === 'text' || mode === 'editor' ? textSlide : mapSlide];
+    mode?.startsWith('pptx') ? [pptxSlide, textSlide] : [mode === 'text' || mode === 'editor' ? textSlide : mapSlide];
   const initialProject = { deck: { title: 'Map briefing', slides } };
   return <main><PptEditor className="map-host" style={{ height: 780 }} mapSources={mode === 'text' ? [] : sources}
     apiBase={mode === 'agent' ? '/model' : undefined}

@@ -1,10 +1,10 @@
 import React, { useContext, useEffect, useId, useMemo, useState } from 'react';
 import { MapSources } from './MapSources.jsx';
-import { buildMapScene } from './map-scene.js';
+import { buildMapScene, mapKindName, mapLabelBox, mapLegendRow } from './map-scene.js';
 import { loadMapBackground, mapLoadError, missingMapSource } from './map-source.js';
 
 const polyline = (points, close = false) => 'M' + points.map(([x, y]) => x.toFixed(2) + ',' + y.toFixed(2)).join('L') + (close ? 'Z' : '');
-const kindName = { point: 'Position', route: 'Route', polygon: 'Airspace', circle: 'Radius', aircraft: 'Aircraft' };
+const fit = (text, max, size) => text.length * size * .86 > max ? { textLength: max, lengthAdjust: 'spacingAndGlyphs' } : {};
 
 export function MapOverlay({ scene }) {
   const frameId = useId();
@@ -17,22 +17,17 @@ export function MapOverlay({ scene }) {
           <path d={item.paths.map(line => polyline(line)).join(' ')} fill="none" stroke={item.color} strokeWidth={3.5} />
           {item.waypoints.map(([x, y], index) => <circle key={index} cx={x} cy={y} r={4} fill="white" stroke={item.color} strokeWidth={2} />)}
         </> : <path d={polyline(item.outline, true)} fill={item.color} stroke="white" strokeWidth={1.75} />}
-        {item.label && <text x={item.labelPosition[0]} y={item.labelPosition[1]} className="ppt-map-label" fill={item.color}>{item.label}</text>}
+        {item.label && <MapLabel item={item} />}
       </g>)}
     </g>
   </g>;
 }
 
-export function mapLegendRow(index, count) {
-  const columns = count > 24 ? 3 : count > 12 ? 2 : 1;
-  const rows = Math.ceil(count / columns);
-  const spacing = Math.min(57, 610 / Math.max(1, rows));
-  const width = 360 / columns;
-  return { x: 1170 + Math.floor(index / rows) * width, y: 225 + index % rows * spacing,
-    width, compact: columns > 1, size: Math.min(columns > 1 ? 13 : 21, spacing * .53) };
+function MapLabel({ item }) {
+  const label = mapLabelBox(item);
+  return <text x={label.x} y={label.baseline} className="ppt-map-label"
+    fill={item.color} {...fit(item.label, label.width, 20)}>{item.label}</text>;
 }
-
-const fit = (text, max, size) => text.length * size * .86 > max ? { textLength: max, lengthAdjust: 'spacingAndGlyphs' } : {};
 
 function MapLegend({ legend }) {
   return <g fill="#294550">
@@ -40,7 +35,7 @@ function MapLegend({ legend }) {
     <line x1="1170" y1="198" x2="1530" y2="198" stroke="#a8bec1" />
     {legend.map((row, index) => {
       const { x, y, width, compact, size } = mapLegendRow(index, legend.length);
-      const description = row.altitude ? kindName[row.kind] + ' · ' + row.altitude : kindName[row.kind];
+      const description = row.altitude ? mapKindName[row.kind] + ' · ' + row.altitude : mapKindName[row.kind];
       return <g key={row.id}>
         <rect x={x} y={y - 12} width={compact ? 10 : 16} height={compact ? 10 : 16} fill={row.color} />
         <text x={x + (compact ? 15 : 25)} y={y} fontSize={size} fontWeight="700" {...fit(row.label, width - 28, size)}>{row.label}</text>

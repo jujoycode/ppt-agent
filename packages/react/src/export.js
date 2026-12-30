@@ -1,5 +1,8 @@
 import cover from './assets/cover.jpg?no-inline';
 import { getDesign } from './deck.js';
+import { isMapSlide } from './map-input.js';
+import { appendMapSlide } from './map-pptx.js';
+import { missingMapSource } from './map-source.js';
 
 const slideWidth = 13.333333;
 const slideHeight = 7.5;
@@ -17,15 +20,22 @@ async function readImage(path) {
   });
 }
 
-export async function exportDeck(deck) {
+/** @param {import('./types').Deck} deck @param {readonly import('./types').MapSource[]} mapSources */
+export async function exportDeck(deck, mapSources = []) {
   const { default: PowerPoint } = await import('pptxgenjs');
   const pptx = new PowerPoint();
   pptx.layout = 'LAYOUT_WIDE';
   pptx.title = deck.title;
   pptx.author = 'PPT Agent';
-  const coverData = deck.slides.some(slide => slide.theme === 'photo') ? await readImage(typeof cover === 'string' ? cover : cover.src) : null;
+  const coverData = deck.slides.some(slide => !isMapSlide(slide) && slide.theme === 'photo') ? await readImage(typeof cover === 'string' ? cover : cover.src) : null;
 
-  deck.slides.forEach((data, index) => {
+  for (const [index, data] of deck.slides.entries()) {
+    if (isMapSlide(data)) {
+      const source = mapSources.find(item => item.id === data.map.sourceId);
+      if (!source) throw new Error(missingMapSource);
+      await appendMapSlide(pptx, data, source);
+      continue;
+    }
     const design = getDesign(data, index, deck.slides.length);
     const slide = pptx.addSlide();
     slide.background = { color: colorValue(design.background) };
@@ -47,7 +57,7 @@ export async function exportDeck(deck) {
         slide.addShape(pptx.ShapeType.rect, { ...box, line: { transparency: 100 }, fill: { color } });
       }
     }
-  });
+  }
   const name = deck.title.replace(/[<>:"/\\|?*\u0000-\u001f]/g, '').trim() || 'PPT Agent';
   await pptx.writeFile({ fileName: name + '.pptx' });
 }

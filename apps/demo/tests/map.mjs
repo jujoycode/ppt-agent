@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import { readFile } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
 import { crc32, deflateSync } from 'node:zlib';
 import { chromium } from 'playwright-core';
@@ -193,4 +194,66 @@ scenario('agent', 'mixed review updates only the target text slide', async ({ pa
   assert.deepEqual(reviews.map(body => body.images.length), [2, 2]);
   assert.deepEqual(reviews.map(body => body.editableSlides), [[1], [1]]);
   assert.equal(reviews[1].previous.findings[0].index, 1);
+});
+
+scenario('pptx', 'PPTX preserves map registration and native objects', async ({ page, open, requests }) => {
+  await open('pptx');
+  await page.locator('.stage [data-map-background]').waitFor();
+  const path = await page.locator('.stage [data-map-feature="route-h"] path').getAttribute('d');
+  const [webX, webY] = path.slice(1).split('L')[0].split(',').map(Number);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export PPTX' }).click();
+  const file = await download;
+  const JSZip = (await import('jszip')).default;
+  const zip = await JSZip.loadAsync(await readFile(await file.path()));
+  const xml = await zip.file('ppt/slides/slide1.xml').async('string');
+  const relations = await zip.file('ppt/slides/_rels/slide1.xml.rels').async('string');
+  const { imageCount, shapes } = await page.evaluate(xml => {
+    const doc = new DOMParser().parseFromString(xml, 'application/xml');
+    const first = (node, name) => node?.getElementsByTagName(name)[0];
+    const attribute = (node, name) => node?.getAttribute(name);
+    return {
+      imageCount: doc.getElementsByTagName('p:pic').length,
+      shapes: [...doc.getElementsByTagName('p:sp')].map(node => {
+        const shapeName = attribute(first(node, 'p:cNvPr'), 'name');
+        const path = first(first(node, 'a:custGeom'), 'a:path');
+        const off = first(node, 'a:off'), point = first(first(path, 'a:moveTo'), 'a:pt');
+        return {
+          name: shapeName, custom: Boolean(path), width: Number(attribute(path, 'w')), height: Number(attribute(path, 'h')),
+          x: Number(attribute(off, 'x')) + Number(attribute(point, 'x')),
+          y: Number(attribute(off, 'y')) + Number(attribute(point, 'y')), text: first(node, 'a:t')?.textContent,
+        };
+      }),
+    };
+  }, xml);
+  assert.equal(imageCount, 1);
+  assert.ok(Object.keys(zip.files).some(name => /^ppt\/media\/.+\.png$/.test(name)));
+  assert.doesNotMatch(relations, /TargetMode="External"/);
+  const native = names => shapes.filter(shape => names.includes(shape.name) && shape.custom).map(shape => shape.name).sort();
+  const expected = ['aircraft-a1', 'area-p1', 'route-h', 'route-v'];
+  assert.deepEqual(native(expected), expected);
+  const horizontal = shapes.find(shape => shape.name === 'route-h');
+  const vertical = shapes.find(shape => shape.name === 'route-v');
+  assert.ok(horizontal.height > 0 && vertical.width > 0);
+  assert.ok(Math.abs(horizontal.x * 1600 / (13.333333 * 914400) - webX) <= 1);
+  assert.ok(Math.abs(horizontal.y * 900 / (7.5 * 914400) - webY) <= 1);
+  assert.ok(shapes.some(shape => shape.name === 'origin'));
+  assert.ok(shapes.some(shape => shape.text === 'Aircraft A1'));
+  assert.match(await zip.file('ppt/slides/slide2.xml').async('string'), /Text example/);
+  const exportRequest = requests.find(p => +p.get('WIDTH') === 2160);
+  const previewRequest = requests.find(p => +p.get('WIDTH') === 1080);
+  assert.ok(exportRequest);
+  const exportBounds = exportRequest.get('BBOX').split(',').map(Number);
+  previewRequest.get('BBOX').split(',').map(Number).forEach((value, i) => assert.ok(Math.abs(value - exportBounds[i]) < .000001));
+});
+
+scenario('pptx', 'WMS failure stops export without a download', async ({ page, open }) => {
+  const downloads = [];
+  page.on('download', download => downloads.push(download));
+  for (const [mode, error] of [['pptx-broken', 'Map background could not be loaded.'], ['pptx-missing', 'Map source is not registered.']]) {
+    await open(mode);
+    await page.getByRole('button', { name: 'Export PPTX' }).click();
+    await page.locator('.toast').getByText(error).waitFor();
+    assert.equal(downloads.length, 0);
+  }
 });

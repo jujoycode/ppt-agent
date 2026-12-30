@@ -13,6 +13,7 @@ import polygonClipping from 'polygon-clipping';
 /** @typedef {{id: string, label: string, kind: import('./types').MapFeature['kind'], color: string, altitude?: string}} MapLegendRow */
 
 export const MAP_FRAME = { x: 56, y: 152, width: 1080, height: 675 };
+export const mapKindName = { point: 'Position', route: 'Route', polygon: 'Airspace', circle: 'Radius', aircraft: 'Aircraft' };
 const mapRatio = MAP_FRAME.width / MAP_FRAME.height;
 const nauticalMile = 1852;
 const radians = Math.PI / 180;
@@ -25,6 +26,32 @@ const references = [
 const pointOutline = [[0, -6], [6, 0], [0, 6], [-6, 0]];
 const aircraftOutline = [[0, -13], [2, -9], [2, -3], [11, 2], [11, 5], [2, 2], [2, 8], [5, 10], [5, 12], [0, 10], [-5, 12], [-5, 10], [-2, 8], [-2, 2], [-11, 5], [-11, 2], [-2, -3], [-2, -9]];
 const neutralAircraft = [[-10, -2], [-4, -2], [-2, -7], [2, -7], [4, -2], [10, -2], [10, 2], [4, 2], [2, 7], [-2, 7], [-4, 2], [-10, 2]];
+
+const right = MAP_FRAME.x + MAP_FRAME.width;
+const bottom = MAP_FRAME.y + MAP_FRAME.height;
+const sceneRing = [[MAP_FRAME.x, MAP_FRAME.y], [right, MAP_FRAME.y], [right, bottom], [MAP_FRAME.x, bottom], [MAP_FRAME.x, MAP_FRAME.y]];
+
+/** @param {XY[]} outline @returns {XY[]} */
+export function clipMapSymbol(outline) {
+  if (outline.every(([x, y]) => x >= MAP_FRAME.x && x <= right && y >= MAP_FRAME.y && y <= bottom)) return outline;
+  return polygonClipping.intersection([outline], [sceneRing])[0]?.[0] ?? [];
+}
+
+/** @param {SceneAppearance} item */
+export function mapLabelBox(item) {
+  const width = Math.max(30, Math.min(320, item.label.length * 20));
+  return { width, x: Math.max(MAP_FRAME.x + 3, Math.min(right - width - 3, item.labelPosition[0])),
+    baseline: Math.max(MAP_FRAME.y + 22, Math.min(bottom - 5, item.labelPosition[1])) };
+}
+
+export function mapLegendRow(index, count) {
+  const columns = count > 24 ? 3 : count > 12 ? 2 : 1;
+  const rows = Math.ceil(count / columns);
+  const spacing = Math.min(57, 610 / Math.max(1, rows));
+  const width = 360 / columns;
+  return { x: 1170 + Math.floor(index / rows) * width, y: 225 + index % rows * spacing,
+    width, compact: columns > 1, size: Math.min(columns > 1 ? 13 : 21, spacing * .53) };
+}
 
 /** @param {MapExtent} extent @returns {MapExtent} */
 export function fitMapExtent(extent) {
@@ -101,7 +128,7 @@ export function buildMapScene(slide) {
     const angle = (headingDeg ?? 0) * radians;
     const sin = Math.sin(angle), cos = Math.cos(angle);
     const path = kind === 'point' ? pointOutline : headingDeg === undefined ? neutralAircraft : aircraftOutline;
-    const outline = path.map(([x, y]) => /** @type {XY} */ ([position[0] + x * cos - y * sin, position[1] + x * sin + y * cos]));
+    const outline = clipMapSymbol(path.map(([x, y]) => [position[0] + x * cos - y * sin, position[1] + x * sin + y * cos]));
     items.push({ id: feature.id, label: feature.label, color: feature.color, kind, position, outline,
       labelPosition: [position[0] + 14, position[1] - 9], ...(headingDeg === undefined ? {} : { headingDeg }) });
   }

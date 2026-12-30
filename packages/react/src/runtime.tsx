@@ -98,7 +98,7 @@ function useRuntime(options: RuntimeOptions) {
   }
 
   async function downloadPptx() {
-    if (!isWorking && deck.slides.length) await exportDeck(deck);
+    if (!isWorking && deck.slides.length) await exportDeck(deck, options.mapSources);
   }
 
   return {
