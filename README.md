@@ -1,39 +1,34 @@
 # PPT Agent
 
-발표를 기획하고 슬라이드를 그리는 React 런타임과 NestJS 에이전트 모듈입니다. UI는 데모 앱의 React 소스로 제공하며, shadcn 레지스트리에서 필요한 컴포넌트를 가져와 수정할 수 있습니다.
+PPT Agent는 다른 React 앱에 넣을 수 있는 프레젠테이션 편집기입니다. 채팅으로 초안을 만들면 에이전트가 슬라이드를 그리는 과정을 화면에서 볼 수 있습니다. 완성한 덱은 직접 편집하거나 PowerPoint 파일(`.pptx`)로 내보낼 수 있습니다.
 
-| 워크스페이스 | 구성 |
-| --- | --- |
-| `packages/react` | `@ppt-agent/react` · 상태, TanStack Query, Live Draw, 슬라이드 렌더링, PPTX |
-| `packages/agents` | `@ppt-agent/nest` · 생성, 검토, 수정 및 모델 서버 연결 |
-| `apps/demo` | `@ppt-agent/demo` · 두 패키지를 사용하는 React 앱, shadcn 컴포넌트 소스와 레지스트리 |
-| `apps/demo-api` | `@ppt-agent/demo-api` · 에이전트 모듈을 적용한 NestJS 서버 |
+편집기 UI는 shadcn 레지스트리에서 가져와 수정할 수 있습니다. 모델 연결은 별도의 NestJS 모듈이 맡습니다.
 
 ## 데모 실행
 
-Node.js 22.12 이상이 필요합니다. 저장소 루트에서 실행합니다.
+Node.js 22.12 이상과 npm이 필요합니다. 모델 없이 시작하려면 [`apps/demo-api/.env.example`](./apps/demo-api/.env.example)을 같은 폴더의 `.env`로 복사하고 `LLM_MODE=demo` 줄의 주석을 해제하세요.
+
+저장소 루트에서 실행합니다.
 
 ```sh
 npm ci
 npm run dev
 ```
 
-브라우저에서 [편집기](http://localhost:3000)를 엽니다. NestJS 데모 서버는 3001번 포트를 사용합니다. 로컬 모델 없이 생성 UI를 확인하려면 `LLM_MODE=demo npm run dev`로 실행합니다. 실모델을 쓰려면 [모델 설정과 NestJS 연동](./packages/agents/README.md)을 참고하세요.
+[편집기](http://localhost:3000)를 엽니다. 데모 API는 기본적으로 `127.0.0.1:3001`에서 실행되며, Vite가 `/api` 요청을 전달합니다.
 
-`npm run build`는 패키지를 먼저 빌드한 뒤 두 데모 앱을 빌드합니다. `npm start`는 빌드한 데모를 실행합니다. `npm test`는 레지스트리 소스를 가져간 별도 React 호스트와 NestJS API를 검사하고, `npm run typecheck`는 전체 워크스페이스의 타입을 검사합니다. 테스트의 Chromium 경로는 `CHROMIUM_PATH`로 설정할 수 있습니다.
+실제 모델을 연결하려면 `LLM_MODE=demo`를 제거하고 `LLM_BASE_URL`과 `LLM_MODEL`을 설정한 뒤 API를 다시 시작하세요. 모델 서버는 OpenAI 호환 API와 JSON Schema 출력을 지원해야 합니다. 자세한 설정은 [NestJS 연동 가이드](./packages/agents/README.md)를 참고하세요.
 
-## 채팅으로 슬라이드 편집
+## 슬라이드 만들기와 편집
 
-도구 호출을 지원하는 모델을 연결하고 `apps/demo-api/.env`에 `LLM_TOOL_CALLS=1`을 설정한 뒤 서버를 다시 시작합니다. 예를 들어 `1월 12건, 2월 19건을 막대 차트로 추가하고 2번 슬라이드 제목을 '월간 실적'으로 바꿔줘`처럼 여러 작업을 한 번에 요청할 수 있습니다.
+- 채팅으로 새 덱을 만들거나 슬라이드를 추가·수정할 수 있습니다. 덱은 최대 12장입니다. 텍스트, 레이아웃, 순서는 편집기에서도 바꿀 수 있습니다.
+- 도구 호출을 지원하는 모델에서 `LLM_TOOL_CALLS=1`을 설정하면 채팅으로 표, 막대·꺾은선 차트, 지도, 사진도 추가할 수 있습니다. 예를 들어 `1월 12건, 2월 19건을 막대 차트로 만들고 2번 슬라이드 제목을 ‘월간 실적’으로 바꿔줘`라고 요청해 보세요.
+- 채팅 도구가 만든 시안은 **Apply changes**를 눌러야 덱에 반영됩니다. 적용 직후에는 **Undo changes**로 되돌릴 수 있습니다. 사진은 **Attach photos**에서 PNG 또는 JPEG를 선택하세요. 지도는 등록된 WMS 소스가 필요합니다.
+- 편집기에서 PPTX를 내려받거나, 도구 호출이 켜져 있다면 채팅으로 덱 검토와 내보내기 준비를 요청할 수 있습니다. 내보낸 표와 차트는 PowerPoint에서 직접 편집할 수 있습니다.
 
-- 표, 막대·꺾은선 차트, 등록된 WMS 기반 지도, 첨부 사진을 슬라이드에 넣을 수 있습니다. 데이터는 채팅에 직접 입력하고, 사진은 **Attach photos**에서 PNG/JPEG로 첨부하세요.
-- **Apply changes**를 눌러야 저장됩니다. 적용 직후 **Undo changes**로 이전 덱을 복원할 수 있습니다. 덱은 최대 12장입니다.
-- `덱을 검토해줘`로 문제를 확인하고, `PPTX로 내보내줘`로 다운로드를 준비할 수 있습니다. 표와 차트는 PowerPoint에서 직접 편집할 수 있습니다.
-- 도구를 지원하지 않는 모델은 일반 텍스트 생성과 수동 편집을 계속 사용할 수 있습니다. 도구 요청을 임의로 텍스트 슬라이드로 바꾸지는 않습니다.
+## 기존 앱에 넣기
 
-## React 앱에 적용
-
-같은 npm 워크스페이스의 호스트 앱에 `@ppt-agent/react` 버전 `0.1.0`을 의존성으로 추가하면 로컬 패키지로 연결됩니다. shadcn 레지스트리에서 완성형 편집기나 필요한 컴포넌트를 가져옵니다.
+**React 호스트:** `@ppt-agent/react`를 설치하고 shadcn 레지스트리에서 `@ppt-agent/ppt-editor`를 가져오세요. 전체 편집기 대신 채팅, 캔버스, 슬라이드 목록을 따로 가져와 배치할 수도 있습니다.
 
 ```tsx
 import '@ppt-agent/react/styles.css';
@@ -44,11 +39,27 @@ export function PresentationPage() {
 }
 ```
 
-레지스트리 설정, 개별 컴포넌트 조합, 호스트 저장 방식은 [React 연동 가이드](./packages/react/README.md)를 참고하세요.
+레지스트리 등록, 문서 저장, 사진 저장소, 지도 설정은 [React 연동 가이드](./packages/react/README.md)에 있습니다.
 
-## 제품을 라이브러리로 전환한 과정
+**NestJS 호스트:** `@ppt-agent/nest`의 `PptAgentModule.register()`에 모델 설정을 전달하고, 모듈을 마운트한 경로를 `PptEditor`의 `apiBase`와 맞추세요. 인증과 모델 키는 호스트 서버에서 관리합니다. [모듈 등록 예제](./packages/agents/README.md)를 참고하세요.
 
-1. 기존 React 앱이 직접 관리하던 프로젝트, 선택한 슬라이드, 채팅, 생성 상태를 `PptAgentProvider`로 옮겼습니다. 호스트 컴포넌트는 `usePptAgent`로 같은 상태와 동작을 사용합니다.
-2. 채팅, 캔버스, 슬라이드 목록을 각자 배치할 수 있게 바꿨습니다. 데모 편집기는 이 블록들을 조합하고 편집 대화상자와 발표 모드를 연결합니다. shadcn/ui import는 `apps/demo/src/components/ppt-agent/ui.ts`에서 맞춥니다.
-3. API를 NestJS의 `PptAgentModule.register()`로 분리했습니다. 호스트 서버가 모델 설정을 전달하고 모델 키와 인증을 관리합니다. 데모 API는 이 모듈을 `/api`에 연결합니다.
-4. 워크스페이스 의존성을 사용해 두 데모 앱을 실행합니다. 레지스트리 빌드는 데모에서 쓰는 UI 파일을 그대로 읽어 설치용 JSON을 생성합니다.
+## 워크스페이스
+
+| 경로 | 역할 |
+| --- | --- |
+| [`packages/react`](./packages/react) | `@ppt-agent/react` · 편집 상태, Live Draw, 슬라이드 렌더링과 PPTX 내보내기 |
+| [`packages/agents`](./packages/agents) | `@ppt-agent/nest` · 생성, 검토, 채팅 도구 API와 모델 서버 연결 |
+| [`packages/places`](./packages/places) | `@ppt-agent/places` · 지도 슬라이드에서 사용하는 지명 목록과 검색 |
+| [`apps/demo`](./apps/demo) | React 데모와 shadcn 레지스트리 원본 |
+| [`apps/demo-api`](./apps/demo-api) | 편집기의 `/api`를 제공하는 NestJS 데모 |
+
+## 빌드와 검사
+
+| 명령 | 동작 |
+| --- | --- |
+| `npm run build` | 라이브러리와 데모를 빌드합니다. |
+| `npm start` | 빌드한 데모를 실행합니다. |
+| `npm run typecheck` | 워크스페이스 타입을 검사합니다. |
+| `npm test` | 빌드 후 별도 React 호스트에 설치한 편집기와 데모 API를 검사합니다. |
+
+브라우저 테스트에는 설치된 Chromium이 필요합니다. 실행 파일 경로는 `CHROMIUM_PATH`로 지정하세요. 지도·채팅 도구·패키지 검사는 별도이며, 실행 방법은 [저장소 가이드](./AGENTS.md#testing--qa)에 있습니다.
