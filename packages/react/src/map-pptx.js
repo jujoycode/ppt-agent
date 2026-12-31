@@ -1,5 +1,5 @@
 import { buildMapScene, clipMapSymbol, mapLabelBox, mapLegendRow, mapKindName } from './map-scene.js';
-import { loadMapBackground, mapLoadError } from './map-source.js';
+import { mapLoadError } from './map-source.js';
 
 const inchX = 13.333333 / 1600;
 const inchY = 7.5 / 900;
@@ -31,8 +31,7 @@ function drawPath(target, type, paths, { objectName, color, closed, transparency
     fill: { color, transparency } });
 }
 
-async function backgroundData(source, scene) {
-  const image = await loadMapBackground(source, scene.extent, scene.frame.width * 2);
+function backgroundData(image, scene) {
   const canvas = document.createElement('canvas');
   canvas.width = scene.frame.width * 2;
   canvas.height = scene.frame.height * 2;
@@ -47,11 +46,12 @@ async function backgroundData(source, scene) {
 /** @param {import('pptxgenjs').default} pptx
  * @param {import('./types').MapSlide} slide
  * @param {import('./types').MapSource} source
+ * @param {HTMLImageElement} image
  */
-export async function appendMapSlide(pptx, slide, source) {
+export function appendMapSlide(pptx, slide, source, image) {
   const scene = buildMapScene(slide);
   const { frame } = scene;
-  const data = await backgroundData(source, scene);
+  const data = backgroundData(image, scene);
   const target = pptx.addSlide();
   const type = pptx.ShapeType;
   target.background = { color: 'FFFFFF' };

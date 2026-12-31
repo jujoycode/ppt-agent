@@ -2,6 +2,8 @@ import {
   BadRequestException, Body, Controller, Get, Header, HttpCode, Inject, Logger, Post, Res, ServiceUnavailableException,
 } from '@nestjs/common';
 import type { Response } from 'express';
+import { chatRequest } from './chat-contracts';
+import { ChatToolsService } from './chat-tools.service';
 import { designRequest, Emit, parse, reviewRequest } from './contracts';
 import { DesignService } from './design.service';
 import { ModelSelection, ModelService } from './model.service';
@@ -14,6 +16,7 @@ export class SlidesController {
 
   constructor(private readonly models: ModelService, private readonly design: DesignService,
     private readonly review: ReviewService,
+    private readonly chatTools: ChatToolsService,
     @Inject(PPT_AGENT_OPTIONS) private readonly options: PptAgentOptions) {}
 
   @Get('status')
@@ -22,7 +25,7 @@ export class SlidesController {
     if (this.options.mode === 'demo') return { mode: 'demo', vision: false };
     try {
       const { model, visionModel } = await this.models.resolve(AbortSignal.timeout(5000));
-      return { mode: 'llm', model, vision: Boolean(visionModel) };
+      return { mode: 'llm', model, vision: Boolean(visionModel), ...(this.options.toolCalling && { toolCalls: true }) };
     } catch {
       return { mode: 'offline', vision: false };
     }
@@ -34,6 +37,15 @@ export class SlidesController {
     const input = parse(designRequest, body);
     return this.stream(res, 'draft', (selected, signal, emit) =>
       this.design.draw(input, selected.model, signal, emit));
+  }
+
+  @Post('chat')
+  @HttpCode(200)
+  chat(@Body() body: unknown, @Res() res: Response) {
+    if (!this.options.toolCalling) throw new ServiceUnavailableException('Chat tools are not enabled.');
+    const input = parse(chatRequest, body);
+    return this.stream(res, 'chat', (selected, signal, emit) =>
+      this.chatTools.run(input, selected.model, signal, emit));
   }
 
   @Post('review')

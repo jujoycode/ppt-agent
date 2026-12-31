@@ -7,7 +7,7 @@ const { createApp } = require('../dist/main');
 
 const sample = { name: 'Opening', layout: 'cover', theme: 'mint', title: 'Start', subtitle: '', kicker: '', footer: '', details: [] };
 const deck = { title: 'Deck', slides: [sample, sample] };
-const design = { prompt: 'Create 1 slide about design', deck, active: 0 };
+const design = { prompt: 'Create 1 slide about design', deck: { ...deck, slides: [] }, active: 0 };
 const review = { prompt: 'Review the second slide', deck, editableSlides: [1], measurements: [], round: 1, images: [] };
 const calls = [];
 let app, url, provider, behavior;
@@ -116,6 +116,12 @@ test('streams plan and four parallel cursor agents as individual frames', async 
   assert.deepEqual(result.slice(1,-1).map(v => v.agent).sort(), ['body','headline','labels','visual']);
   assert.equal(concurrent, 4);
   assert.ok(calls.every(c => c.model === 'gpt-oss:120b'));
+});
+
+test('nonempty text decks cannot receive replacement plans', async () => {
+  const frames = await events('design', { ...design, deck });
+  assert.deepEqual(frames.map(frame => frame.type), ['error']);
+  assert.match(frames[0].error, /new deck/i);
 });
 
 test('keeps text review image-free, applies measured fixes, and stops after round 3', async () => {

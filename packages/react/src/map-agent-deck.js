@@ -1,20 +1,19 @@
-import { isMapSlide } from './map-input.js';
+export const isPlainTextSlide = slide => Boolean(slide && (!slide.kind || slide.kind === 'text') && !slide.photo);
 
 /** @param {import('./types').Deck} deck */
 export function designContextDeck(deck) {
-  if (!deck.slides.some(isMapSlide)) return deck;
-  return { title: deck.title, slides: deck.slides.map(slide => isMapSlide(slide)
-    ? { title: slide.title, layout: 'statement', theme: 'lavender' }
-    : slide) };
+  if (deck.slides.every(isPlainTextSlide)) return deck;
+  return { title: deck.title, slides: deck.slides.map(slide => isPlainTextSlide(slide)
+    ? slide : { title: slide.title, layout: 'statement', theme: 'lavender' }) };
 }
 
 /** @param {import('./types').Deck} deck @param {number} active @param {string} operation */
-export function assertMapSafePlan(deck, active, operation) {
-  if (operation === 'slide' && isMapSlide(deck.slides[active])) {
-    throw new Error('Use Edit slide to change a map slide.');
+export function assertSafePlan(deck, active, operation) {
+  if (operation === 'slide' && !isPlainTextSlide(deck.slides[active])) {
+    throw new Error('Use the editor or chat tools to change slides with maps, photos, tables, or charts.');
   }
-  if (operation === 'deck' && deck.slides.some(isMapSlide)) {
-    throw new Error('This deck has map slides. Add a slide or edit a text slide instead of replacing the deck.');
+  if (operation === 'deck' && deck.slides.length) {
+    throw new Error('Start a new deck to replace slides, or ask to add or edit a slide.');
   }
 }
 
@@ -24,7 +23,7 @@ export function reviewContextDeck(deck, editableSlides) {
   const originalToWire = [];
   const slides = [];
   for (const [index, slide] of deck.slides.entries()) {
-    if (isMapSlide(slide)) continue;
+    if (!isPlainTextSlide(slide)) continue;
     originalToWire[index] = slides.length;
     wireToOriginal.push(index);
     slides.push(slide);

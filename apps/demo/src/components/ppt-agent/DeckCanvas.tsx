@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { Badge, Button, Separator } from './ui';
 import { AddSlideMenu, Brand, IconButton } from './Controls';
-import { isMapSlide, SlideView, usePptAgent } from '@ppt-agent/react';
+import { SlideView, usePptAgent } from '@ppt-agent/react';
 
 export function DeckCanvas({ onEdit, onAdd, onAddMap }: { onEdit?: (index: number) => void; onAdd?: () => void; onAddMap?: () => void } = {}) {
   const { displayDeck, displayIndex, total, project, designer, stepSlide } = usePptAgent();
@@ -22,7 +22,7 @@ export function DeckCanvas({ onEdit, onAdd, onAddMap }: { onEdit?: (index: numbe
       <div className="canvas-actions">
         <Badge variant="secondary" className={'live-pill ' + (isWorking ? 'live-active' : '')}><span /> Live Draw</Badge>
         {isWorking ? <Button type="button" variant="outline" className="sc-button replay-button" onClick={designer.stop}><Square size={12} /><span>Stop</span></Button>
-          : !isMapSlide(selected) && <Button type="button" variant="outline" className="sc-button replay-button" onClick={designer.replay} disabled={!selected}><RotateCcw size={14} /><span>Replay</span></Button>}
+          : selected && (!selected.kind || selected.kind === 'text') && !selected.photo && <Button type="button" variant="outline" className="sc-button replay-button" onClick={designer.replay}><RotateCcw size={14} /><span>Replay</span></Button>}
       </div>
     </div>
     <div className="canvas-area">

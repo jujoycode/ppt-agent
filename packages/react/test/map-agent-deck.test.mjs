@@ -25,8 +25,12 @@ test('review indices round-trip across interleaved map slides', () => {
 });
 
 test('unsafe plans keep map slides out of automatic replacement', () => {
-  assert.throws(() => projection.assertMapSafePlan(mixedDeck, 0, 'slide'), /map/i);
-  assert.throws(() => projection.assertMapSafePlan(mixedDeck, 3, 'deck'), /map/i);
-  assert.doesNotThrow(() => projection.assertMapSafePlan(mixedDeck, 0, 'append'));
-  assert.doesNotThrow(() => projection.assertMapSafePlan(mixedDeck, 3, 'slide'));
+  assert.throws(() => projection.assertSafePlan(mixedDeck, 0, 'slide'), /map/i);
+  assert.throws(() => projection.assertSafePlan(mixedDeck, 3, 'deck'), /new deck/i);
+  assert.doesNotThrow(() => projection.assertSafePlan(mixedDeck, 0, 'append'));
+  assert.doesNotThrow(() => projection.assertSafePlan(mixedDeck, 3, 'slide'));
+});
+
+test('a text-only deck cannot be replaced by a plan frame', () => {
+  assert.throws(() => projection.assertSafePlan({ title: 'Original', slides: [{ title: 'Keep' }] }, 0, 'deck'), /new deck/i);
 });

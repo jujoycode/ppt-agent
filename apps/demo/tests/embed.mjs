@@ -102,6 +102,7 @@ try {
   await button(one, 'Next slide').click();
 
   await button(two, 'Chat').click();
+  await two.getByRole('complementary', { name: 'Design chat' }).getByRole('button', { name: 'New deck' }).click();
   await two.getByLabel('Design prompt').fill('compose');
   await button(two, 'Send prompt').click();
   await two.locator('.stage .slide-title').filter({ hasText: 'From the host' }).waitFor();

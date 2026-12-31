@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { initialMessages, normalizeSlide, sample } from './deck.js';
 
 export const MAX_SLIDES = 12;
@@ -27,6 +27,9 @@ export function useProject({ initialProject, storageKey, onProjectChange }) {
   const [saved, setSaved] = useState(false);
   const [ready, setReady] = useState(!storageKey);
   const previous = useRef(project);
+  const latest = useRef(project);
+  const persisted = useRef(null);
+  useLayoutEffect(() => { latest.current = project; }, [project]);
 
   useEffect(() => {
     if (!storageKey) return;
@@ -45,7 +48,7 @@ export function useProject({ initialProject, storageKey, onProjectChange }) {
 
   useEffect(() => {
     if (!ready) return;
-    if (storageKey) {
+    if (storageKey && persisted.current !== project) {
       try {
         localStorage.setItem(storageKey, JSON.stringify(project));
         setSaved(true);
@@ -61,5 +64,23 @@ export function useProject({ initialProject, storageKey, onProjectChange }) {
     onProjectChange?.(project);
   }, [project, ready, onProjectChange]);
 
-  return { project, setProject, saved };
+  /** @param {import('./types').Deck} base @param {import('./types').Deck} deck @param {boolean} needsReview */
+  function commitToolProject(base, deck, needsReview) {
+    if (!ready || latest.current.deck !== base) return false;
+    const next = { ...latest.current, deck, needsReview };
+    if (storageKey) {
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(next));
+        persisted.current = next;
+        setSaved(true);
+      } catch {
+        return false;
+      }
+    }
+    latest.current = next;
+    setProject(next);
+    return true;
+  }
+
+  return { project, setProject, saved, commitToolProject };
 }

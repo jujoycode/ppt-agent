@@ -7,8 +7,11 @@ function key(value) {
 }
 
 const byName = new Map();
+const byId = new Map();
 for (const place of places) {
-  for (const alias of new Set([place.name, place.englishName, ...place.aliases, ...Object.values(place.codes ?? {})].map(key))) {
+  byId.set(place.id, place);
+  const qualified = [`${place.region.ko} ${place.name}`, `${place.englishName}, ${place.region.en}`];
+  for (const alias of new Set([place.name, place.englishName, ...qualified, ...place.aliases, ...Object.values(place.codes ?? {})].map(key))) {
     const matches = byName.get(alias);
     if (matches) matches.push(place);
     else byName.set(alias, [place]);
@@ -17,9 +20,10 @@ for (const place of places) {
 
 const koMarker = /지도(?:\s*위)?\s*(?:에서|에|상에)\s*([^.!?;\n]*?)(?:표시|표기|마킹|찍)/u;
 const enMarker = /\b(?:mark|pin|plot|show)\s+([^.!?;\n]+?)\s+(?:on|in)\s+(?:the |a )?map\b/i;
-const mapOnly = /(?:지도\s*슬라이드.*(?:만들|추가)|\b(?:create|add) a map slide\b)/i;
+const mapOnly = /^\s*(?:지도\s*슬라이드(?:를)?\s*(?:만들어|추가해)(?:\s*(?:줘|주세요))?|(?:please\s+)?(?:create|add) a map slide)[.!?\s]*$/i;
+const mapPlacement = /지도(?:\s*위)?\s*(?:에서|에|상에|로)[^.!?;\n]*(?:보여|그려|배치|얹)|\b(?:map)\b[^.!?;\n]*(?:pin|mark|plot|location|marker)\b/i;
 const explanation = /설명|소개|개요|\b(?:explain|describe|introduce|overview)\b/i;
-const append = /(?:^|\s)(?:추가해|추가해\s*줘|추가하|추가하자|추가)(?:[.!?]?\s*$|\s)|^\s*(?:please\s+)?(?:add|append|insert)\b/i;
+const append = /(?:^|\s)추가(?:해(?:\s*(?:줘|주세요|주십시오))?|하(?:자|세요|십시오))?[.!?\s]*$|^\s*(?:please\s+)?(?:add|append|insert)\b/i;
 const placeList = /[,/;&+]|(?:와|과|및|그리고)\s+|\s+and\s+/i;
 
 function unquote(text) {
@@ -33,14 +37,24 @@ function matchesFor(target) {
   return byName.get(key(unquote(stripped))) ?? [];
 }
 
+export function getPlaceById(id) {
+  return byId.get(id);
+}
+
+export function lookupPlace(query) {
+  const candidates = matchesFor(query);
+  if (candidates.length === 1) return { kind: 'found', place: candidates[0] };
+  return candidates.length ? { kind: 'ambiguous', candidates: [...candidates] } : { kind: 'missing' };
+}
+
 function parseTargets(prompt, match, korean) {
   const before = prompt.slice(0, match.index).trim();
   const tail = prompt.slice(match.index + match[0].length);
   const subject = match[1].trim() || (korean ? before.replace(/^(?:기존 덱에|현재 덱에|이 덱에)\s*/, '') : '');
   const secondary = korean
     ? tail.replace(/^(?:하고|한 뒤|한 후|한 다음|해(?:서|주고)?|고|어(?:서|주고)?)[,;\s]*/, '').match(/^(.*?)\s*(?:(?:에\s*(?:대한|관한|대해)|[을를]|의)\s*)?(?:설명|소개|개요)/)?.[1]
-    : tail.match(/^[,;\s]*(?:and\s+)?(?:explain|describe|introduce)\s+(.+?)(?:\s+(?:in|on|for|with)\b|[.!?]|$)/i)?.[1];
-  return { subject, secondary: secondary?.trim() };
+    : tail.match(/^[,;\s]*(?:and\s+)?(?:then\s+)?(?:explain|describe|introduce)\s+(.+?)(?:\s+(?:in|on|for|with)\b|[,;.!?]|$)/i)?.[1];
+  return { subject, secondary: secondary?.trim(), tail };
 }
 
 export function resolvePlaceDeckRequest(prompt, existingCount, maxSlides) {
@@ -49,7 +63,7 @@ export function resolvePlaceDeckRequest(prompt, existingCount, maxSlides) {
   const marker = ko ?? enMarker.exec(prompt);
   const korean = /[가-힣]/u.test(prompt);
   const reject = (reason, koMessage, enMessage) => ({ kind: 'rejected', reason, message: korean ? koMessage : enMessage });
-  if (!marker && !mapOnly.test(prompt)) return { kind: 'text' };
+  if (!marker && !mapOnly.test(prompt) && !mapPlacement.test(prompt)) return { kind: 'text' };
   if (!explanation.test(prompt)) {
     return reject('map-only', '지도만 만들려면 슬라이드 추가 메뉴의 지도 슬라이드를 선택하세요.', 'To create only a map, choose Add map slide in the editor.');
   }
@@ -63,7 +77,9 @@ export function resolvePlaceDeckRequest(prompt, existingCount, maxSlides) {
       `More than one place matches: ${names}. Include the region or airport code and try again.`);
   };
   if (!marker) return unknown();
-  const { subject, secondary } = parseTargets(prompt, marker, Boolean(ko));
+  const { subject, secondary, tail } = parseTargets(prompt, marker, Boolean(ko));
+  if (koMarker.test(tail) || enMarker.test(tail) || mapPlacement.test(tail)) return multiple();
+  if (!secondary) return unknown();
   const candidates = matchesFor(subject);
   if (!candidates.length) return placeList.test(subject) ? multiple() : unknown();
   if (candidates.length > 1) return ambiguous(candidates);
@@ -75,7 +91,7 @@ export function resolvePlaceDeckRequest(prompt, existingCount, maxSlides) {
     if (other.length > 1) return ambiguous(other);
   }
   const operation = existingCount ? 'append' : 'deck';
-  if (existingCount && !append.test(prompt)) {
+  if (existingCount && (!append.test(prompt) || /추가\s*(?:말고|하지\s*마)|\b(?:do not|don't)\s+(?:add|append|insert)\b/i.test(prompt))) {
     return reject('needs-append', '새 덱을 시작하거나 요청에 ‘추가해줘’를 넣어 주세요. 기존 슬라이드는 덮어쓰지 않습니다.',
       'Start a new deck or ask to add the slides. Existing slides will not be replaced.');
   }

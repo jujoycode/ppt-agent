@@ -47,6 +47,10 @@ export class DesignService {
     const korean = /[가-힣]/.test(prompt);
     const language = korean ? '모든 제목, 본문, 라벨은 자연스러운 한국어로 작성하세요.' : 'Use the language of the request.';
     const { fixed, length, available } = requestedPlan(input);
+    const requireNewDeck = () => emit({ type: 'error', error: korean
+      ? '기존 슬라이드가 있습니다. 새 덱을 시작하거나 추가·수정을 요청하세요.'
+      : 'Start a new deck, or ask to add or edit a slide.' });
+    if (fixed === 'deck' && deck.slides.length) return requireNewDeck();
     // Strip the request for a file/count before it can leak into slide copy.
     const topic = prompt
       .replace(/\d+\s*(?:[- ]?slides?\b|장|페이지)/gi, '')
@@ -62,6 +66,7 @@ export class DesignService {
       'Write one short topic per requested slide. Use exactly one topic for slide, default four topics for a new deck. ' + language,
       { request: topic, count: length, existing: fixed === 'deck' ? undefined : deck.slides.map(s => s.title), active },
       planSchema, signal);
+    if (plan.operation === 'deck' && deck.slides.length) return requireNewDeck();
     const count = plan.outline.length;
     const first = plan.operation === 'append' ? deck.slides.length : plan.operation === 'slide' ? active : 0;
     if (first + count > MAX_SLIDES || (plan.operation === 'slide' && count !== 1)) throw new Error('Invalid plan');

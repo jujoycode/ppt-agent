@@ -26,8 +26,8 @@
     "react": "^19",
     "react-dom": "^19"
   },
+  "devDependencies": { "@ppt-agent/places": "0.1.0" },
   "dependencies": {
-    "@ppt-agent/places": "0.1.0",
     "html-to-image": "^2.2.4",
     "lucide-react": "^1.94.0",
     "ol": "^10.11.0",

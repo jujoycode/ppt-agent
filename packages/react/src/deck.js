@@ -1,4 +1,5 @@
 import { normalizeMapData } from './map-input.js';
+import { normalizeDataSlide } from './data-slide.js';
 
 export const styles = {
   photo: { bg: '#26243e', ink: '#ffffff', sub: '#e5e1f1', accent: '#d8ccff', line: '#ccc5df' },
@@ -25,6 +26,7 @@ export const initialMessages = [
 ].map((message, index) => ({ ...message, id: 'sample-' + index }));
 
 const layouts = new Set(['cover', 'statement', 'cards', 'closing']);
+const photoFrame = { x: 55, y: 14, w: 38, h: 70 };
 const cleanText = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 /** @returns {import('./types').Slide | null} */
 export function normalizeSlide(value) {
@@ -44,7 +46,14 @@ export function normalizeSlide(value) {
     footer: cleanText(value.footer, 55),
     details: Array.isArray(value.details) ? value.details.slice(0, 3).map(item => cleanText(item, 170)).filter(Boolean) : [],
   };
-  if (value.kind !== 'map') return content;
+  if (value.kind === 'table') return normalizeDataSlide({ ...content, kind: 'table', table: value.table });
+  if (value.kind === 'chart') return normalizeDataSlide({ ...content, kind: 'chart', chart: value.chart });
+  if (value.kind !== 'map') {
+    if (value.photo?.fit === 'contain' && typeof value.photo.assetId === 'string' && /^[a-zA-Z0-9:_-]{1,80}$/.test(value.photo.assetId)) {
+      content.photo = { assetId: value.photo.assetId, fit: 'contain' };
+    }
+    return content;
+  }
   const map = normalizeMapData(value.map);
   return map ? { ...content, kind: 'map', map } : null;
 }
@@ -98,6 +107,15 @@ export function getDesign(slide, index, total) {
     });
   }
   words('number', String(index + 1).padStart(2, '0') + ' / ' + String(total).padStart(2, '0'), 84, 90, 9.6, 5, 1.23, palette.sub, { ...label, align: 'right' });
+  if (slide.photo) {
+    // Keep the existing typography and reserve the right-hand frame for the attachment.
+    for (const layer of layers) if (layer.type !== 'image' && layer.id !== 'number') {
+      layer.x *= .55;
+      layer.w *= .55;
+      if (layer.size) layer.size *= .77;
+    }
+    layers.push({ id: 'placed-photo', type: 'photo', assetId: slide.photo.assetId, color: palette.line, ...photoFrame });
+  }
   return { background: palette.bg, layers };
 }
 

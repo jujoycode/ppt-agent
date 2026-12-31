@@ -13,6 +13,11 @@ export interface Place {
 }
 
 export const places: readonly Place[];
+export function getPlaceById(id: string): Place | undefined;
+export function lookupPlace(query: string):
+  | { kind: 'found'; place: Place }
+  | { kind: 'ambiguous'; candidates: readonly Place[] }
+  | { kind: 'missing' };
 
 export type PlaceRequest =
   | { kind: 'text' }

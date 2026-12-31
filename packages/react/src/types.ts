@@ -11,6 +11,7 @@ export interface TextSlide {
   footer?: string;
   details?: string[];
   textScale?: Record<string, number>;
+  photo?: { assetId: string; fit: 'contain' };
 }
 
 export type LatLon = { lat: number; lon: number };
@@ -33,12 +34,27 @@ export interface MapData {
   showReferenceLabels: boolean;
 }
 
-export interface MapSlide extends Omit<TextSlide, 'kind'> {
+export interface MapSlide extends Omit<TextSlide, 'kind' | 'photo'> {
   kind: 'map';
   map: MapData;
 }
 
-export type Slide = TextSlide | MapSlide;
+export interface TableSlide extends Omit<TextSlide, 'kind' | 'photo'> {
+  kind: 'table';
+  table: { headers: string[]; rows: string[][] };
+}
+
+export interface ChartSlide extends Omit<TextSlide, 'kind' | 'photo'> {
+  kind: 'chart';
+  chart: {
+    type: 'bar' | 'line';
+    unit?: string;
+    categories: string[];
+    series: Array<{ name: string; values: number[] }>;
+  };
+}
+
+export type Slide = TextSlide | MapSlide | TableSlide | ChartSlide;
 
 export interface Deck {
   title: string;
@@ -84,8 +100,16 @@ export interface MapSource {
   attribution?: string;
 }
 
+export interface PhotoStore {
+  get(id: string): Promise<Blob | undefined>;
+  putMany(items: readonly { id: string; blob: Blob }[]): Promise<void>;
+  removeMany(ids: readonly string[]): Promise<void>;
+}
+
 export interface RuntimeOptions {
   mapSources?: readonly MapSource[];
+  /** Optional host persistence for photo bytes, scoped to this project. */
+  photoStore?: PhotoStore;
   /** Omit for local demo mode. The host may also pass an absolute API URL. */
   apiBase?: string;
   /** Cache namespace for the host's current user or tenant. */
@@ -104,6 +128,7 @@ export type ModelStatus = {
   mode: 'demo' | 'llm' | 'offline';
   model?: string;
   vision?: boolean;
+  toolCalls?: boolean;
 };
 
 export type LiveState =
@@ -122,7 +147,8 @@ export type LiveState =
 
 export interface SlideLayer {
   id: string;
-  type: 'image' | 'text' | 'line' | 'ellipse' | 'paper';
+  type: 'image' | 'text' | 'line' | 'ellipse' | 'paper' | 'photo';
+  assetId?: string;
   x: number;
   y: number;
   w: number;

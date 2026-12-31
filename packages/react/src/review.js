@@ -2,7 +2,7 @@ function styleLabel(slide) {
   return (slide.kicker || slide.name).replace(/^\d{1,2}\s*\/\s*/, '').trim();
 }
 
-export function reviewDemo(deck, indices, { korean, operation, prompt, measurements = [] }) {
+export function reviewDemo(deck, indices, { korean, operation, prompt, measurements = [], preservePlaceCopy = false }) {
   const findings = [];
   const sectionLabels = deck.slides.some(slide => /^\d{1,2}\s*\//.test(slide.kicker || ''));
   const reference = operation === 'append' ? deck.slides.slice(0, indices[0]) : [];
@@ -21,7 +21,7 @@ export function reviewDemo(deck, indices, { korean, operation, prompt, measureme
         }
       }
     }
-    if (sectionLabels && index > 0 && slide.layout !== 'cover' && label) {
+    if (!preservePlaceCopy && sectionLabels && index > 0 && slide.layout !== 'cover' && label) {
       const kicker = String(index).padStart(2, '0') + ' / ' + label.toUpperCase();
       if (kicker !== slide.kicker) {
         changes.kicker = kicker;

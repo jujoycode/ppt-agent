@@ -85,6 +85,7 @@ export function SlideEditor({ slide, onSave, onClose }: {
 }) {
   const [draft, setDraft] = useState(() => ({ ...slide, details: slide.details?.join('\n') || '' }));
   const headline = useRef<HTMLTextAreaElement>(null);
+  const dataSlide = slide.kind === 'table' || slide.kind === 'chart';
   const change = <K extends keyof typeof draft,>(key: K) =>
     (value: typeof draft[K]) => setDraft(prev => ({ ...prev, [key]: value }));
   const field = (key: 'name' | 'title' | 'subtitle' | 'kicker' | 'footer' | 'details') => ({
@@ -99,17 +100,17 @@ export function SlideEditor({ slide, onSave, onClose }: {
   return <EditorDialog title="Edit slide" action="Save slide" onSave={save} onClose={onClose} initialFocus={headline}>
     <TextField label="Slide name" maxLength={55} {...field('name')} />
     <TextField label="Headline" required rows={2} inputRef={headline} maxLength={120} {...field('title')} />
-    <TextField label="Subtitle" rows={2} maxLength={190} {...field('subtitle')} />
+    {!dataSlide && <TextField label="Subtitle" rows={2} maxLength={190} {...field('subtitle')} />}
     <div className="form-row">
-      <SelectField label="Layout" options={['cover', 'statement', 'cards', 'closing'] as const}
-        value={draft.layout} onChange={change('layout')} />
+      {!dataSlide && <SelectField label="Layout" options={['cover', 'statement', 'cards', 'closing'] as const}
+        value={draft.layout} onChange={change('layout')} />}
       <SelectField label="Theme" options={Object.keys(styles) as Array<NonNullable<Slide['theme']>>} value={draft.theme} onChange={change('theme')} />
     </div>
-    <div className="form-row">
+    {!dataSlide && <div className="form-row">
       <TextField label="Top label" maxLength={55} {...field('kicker')} />
       <TextField label="Footer" maxLength={55} {...field('footer')} />
-    </div>
-    {(draft.layout === 'statement' || draft.layout === 'cards') && <TextField
+    </div>}
+    {!dataSlide && (draft.layout === 'statement' || draft.layout === 'cards') && <TextField
       label={draft.layout === 'cards' ? 'Cards · one “Title|Description” per line' : 'Supporting points · one per line'}
       rows={3} maxLength={512} {...field('details')} />}
   </EditorDialog>;

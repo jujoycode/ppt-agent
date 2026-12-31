@@ -2,9 +2,8 @@ import { placeExplanation, resolvePlaceDeckRequest } from '@ppt-agent/places';
 import { agentFields, agentIds, maxReviews } from './agents.js';
 import { buildDemo, normalizeSlide } from './deck.js';
 import { canvasLayers, partialLayers, planDrawing } from './drawing.js';
-import { captureDeck } from './capture.jsx';
 import { reviewDemo, reviseDemo } from './review.js';
-import { assertMapSafePlan, designContextDeck, reviewContextDeck } from './map-agent-deck.js';
+import { assertSafePlan, designContextDeck, reviewContextDeck } from './map-agent-deck.js';
 import { isMapSlide } from './map-input.js';
 import { buildPlaceMapSlide } from './place-deck.js';
 
@@ -25,7 +24,7 @@ function delay(ms, signal) {
   });
 }
 
-async function* requestEvents(path, body, { signal, apiBase, fetcher }) {
+export async function* requestEvents(path, body, { signal, apiBase, fetcher }) {
   const response = await fetcher(apiBase + path, {
     method: 'POST', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
@@ -43,7 +42,7 @@ async function* requestEvents(path, body, { signal, apiBase, fetcher }) {
       for (const line of lines) {
         if (!line.trim()) continue;
         const event = JSON.parse(line);
-        if (event.type === 'error') throw new Error(event.error);
+        if (event.type === 'error') throw Object.assign(new Error(event.error), { code: event.code });
         if (event.type === 'done') return;
         yield event;
       }
@@ -106,6 +105,7 @@ async function draft(input, { update, preview, openCanvas }, placeDraft) {
   const { prompt, deck, active, signal, korean, remote } = input;
   const events = remote ? requestEvents('/design', { prompt, deck: designContextDeck(deck), active }, input) : demoDraft(input, placeDraft);
   const invalidMap = () => new Error(korean ? '요청한 장소와 지도 응답이 일치하지 않습니다.' : 'The map response does not match the requested place.');
+  const grounded = placeDraft && placeExplanation(placeDraft.place, placeDraft.count - 1, korean);
   let plan;
   let first;
   let total;
@@ -118,7 +118,7 @@ async function draft(input, { update, preview, openCanvas }, placeDraft) {
     signal.throwIfAborted();
     if (event.type === 'plan' && !plan) {
       if (placeDraft && (event.operation !== placeDraft.operation || event.count !== placeDraft.count)) throw invalidMap();
-      assertMapSafePlan(deck, active, event.operation);
+      assertSafePlan(deck, active, event.operation);
       plan = event;
       const slides = plan.operation === 'deck' ? [] : [...deck.slides];
       first = plan.operation === 'append' ? slides.length : plan.operation === 'slide' ? active : 0;
@@ -145,7 +145,8 @@ async function draft(input, { update, preview, openCanvas }, placeDraft) {
     if (placeDraft && (!written || offset === 0 || (agent === 'visual' && !placeLayout(fields?.layout)))) throw invalidMap();
     if (!plan || event.type !== 'part' || !agentIds.includes(agent) || !Number.isInteger(offset) ||
         !pending[offset] || pending[offset][agent]) throw new Error('Unexpected drawing update.');
-    pending[offset][agent] = agentFields(agent, fields);
+    const copy = grounded?.[offset - 1];
+    pending[offset][agent] = agentFields(agent, copy && agent !== 'visual' ? { ...copy, name: copy.title.slice(0, 55) } : fields);
     counts[agent] = (counts[agent] || 0) + 1;
     update({ counts: { ...counts } });
 
@@ -191,7 +192,8 @@ async function draft(input, { update, preview, openCanvas }, placeDraft) {
 }
 
 async function* demoReview(request, input) {
-  const review = reviewDemo(request.deck, request.editableSlides, { ...input, measurements: request.measurements });
+  const review = reviewDemo(request.deck, request.editableSlides,
+    { ...input, measurements: request.measurements, preservePlaceCopy: request.preservePlaceCopy });
   await delay(310, input.signal);
   yield { type: 'review', review };
   if (review.passed || request.round === maxReviews) return;
@@ -227,6 +229,7 @@ async function reviewDeck(draft, input, { preview, update }, placeDraft) {
     const reviewLabel = vision ? (korean ? '화면 검토' : 'Visual review') : (input.remote ? (korean ? '내용 및 레이아웃 검토' : 'Content and layout review') : (korean ? '레이아웃 검사' : 'Layout check'));
     update({ stage: 'review', round, label: reviewLabel + ' · ' + round + '/' + maxReviews });
     const context = reviewContextDeck(deck, editableSlides);
+    const { captureDeck } = await import('./capture.jsx');
     const capture = await captureDeck(context.deck, context.editableSlides, input);
     const last = history.at(-1);
     const previous = last && { ...last, findings: last.findings.map(f => ({ ...f, index: context.toWire(f.index) })) };

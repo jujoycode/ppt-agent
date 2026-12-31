@@ -12,6 +12,7 @@ export async function createApp(overrides: PptAgentOptions = {}) {
     model: process.env.LLM_MODEL,
     visionModel: process.env.LLM_VISION_MODEL || undefined,
     timeoutMs: Number(process.env.LLM_TIMEOUT_MS) || undefined,
+    toolCalling: process.env.LLM_TOOL_CALLS === '1',
     mode: process.env.LLM_MODE === 'demo' ? 'demo' : 'llm',
     ...overrides,
   };

@@ -8,6 +8,25 @@ const completion = z.object({
   choices: z.array(z.object({ message: z.object({ content: z.string() }) })).min(1),
 });
 
+const toolCall = z.object({
+  id: z.string().min(1).max(200), type: z.literal('function'),
+  function: z.object({ name: z.string().min(1), arguments: z.string().max(24000) }),
+});
+const toolCompletion = z.object({
+  choices: z.array(z.object({
+    finish_reason: z.enum(['tool_calls', 'stop']), message: z.object({
+      content: z.string().nullish(), tool_calls: z.array(toolCall).min(1).max(12),
+    })
+  })).min(1),
+});
+export type ChatModelMessage = {
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  content: string | null;
+  tool_calls?: z.infer<typeof toolCall>[];
+  tool_call_id?: string;
+};
+export class UnsupportedToolsError extends Error { }
+
 const isOss120 = (name: string) => /(?:^|\/)gpt-oss[:-]120b(?:$|[:._-])/i.test(name);
 export function selectModel(names: string[], preferred?: string) {
   if (preferred && preferred !== 'auto') return names.find(id => id === preferred);
@@ -40,6 +59,21 @@ export class ModelService {
     } catch {
       throw new ServiceUnavailableException('Check the local model server and LLM_MODEL configuration.');
     }
+  }
+
+  async callTools(model: string, messages: ChatModelMessage[], tools: readonly object[], signal: AbortSignal) {
+    const response = await fetch(this.base + '/chat/completions', {
+      method: 'POST', signal, headers: { ...this.headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model, stream: false, messages, tools, tool_choice: 'required', temperature: 0, max_tokens: 3200 }),
+    });
+    if (!response.ok) {
+      if ([400, 404, 422, 501].includes(response.status) &&
+        /(?:not support|not implemented|unsupported|not available).{0,35}(?:tools?|function.call)|(?:tools?|tool_choice|function.call).{0,35}(?:not support|unsupported|not implemented)/i.test(await response.text())) {
+        throw new UnsupportedToolsError();
+      }
+      throw new Error('Local model tool request failed (' + response.status + ')');
+    }
+    return toolCompletion.parse(await response.json()).choices[0].message;
   }
 
   // Both llama.cpp and Ollama expose OpenAI-compatible structured chat.

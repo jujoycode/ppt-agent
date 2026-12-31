@@ -29,11 +29,14 @@ test('civil airport aliases and codes resolve to the same point', () => {
 
 test('unlisted airport does not become a city', () => {
   assert.equal(resolve(mixed('서울 가상공항')).reason, 'unknown');
+  assert.equal(resolve('지도에 서울 가상공항 위치를 보여주고 서울 가상공항을 설명하는 PPT를 만들어줘').kind, 'rejected');
   assert.equal(resolve(mixed('미수록공항')).reason, 'unknown');
 });
 
 test('map and explanation must name the same place', () => {
   assert.equal(resolve('지도에 서울을 표시하고 부산을 설명하는 PPT').reason, 'multiple');
+  assert.equal(resolve('Mark Seoul on the map, then explain Busan in a PPT.').reason, 'multiple');
+  assert.equal(resolve('Mark Seoul on the map and explain it, then mark Busan on the map.').kind, 'rejected');
   assert.equal(resolve(mixed('서울과 부산')).reason, 'multiple');
   assert.equal(resolve(mixed('서울, 미수록도시')).kind, 'rejected');
   assert.equal(resolve('지도에 서울을 표시하고 가상도시를 설명하는 PPT').kind, 'rejected');
@@ -43,11 +46,14 @@ test('a city name shared across regions requires a qualified name', () => {
   assert.equal(resolve(mixed('광주')).reason, 'ambiguous');
   assert.match(resolve(mixed('광주')).message, /경기/);
   assert.notEqual(resolve(mixed('경기 광주')).place.id, resolve(mixed('광주광역시')).place.id);
+  assert.equal(resolve(mixed('전라남도 순천')).place?.country, 'KR');
+  assert.equal(resolve(mixed('평안남도 순천')).place?.country, 'KP');
 });
 
 test('map subjects do not turn text-only presentations into location requests', () => {
   assert.equal(resolve('서울 소개 PPT').kind, 'text');
   assert.equal(resolve('지도 제작의 역사 발표').kind, 'text');
+  assert.equal(resolve('지도 슬라이드 만드는 법을 설명하는 PPT').kind, 'text');
   assert.equal(resolve('지도에 서울을 표시해줘').reason, 'map-only');
 });
 
@@ -57,6 +63,7 @@ test('map counts toward append capacity', () => {
   assert.equal(resolve(prompt, 10).operation, 'append');
   assert.equal(resolve(prompt, 11).reason, 'capacity');
   assert.equal(resolve(mixed('서울'), 1).reason, 'needs-append');
+  assert.equal(resolve(`${mixed('서울')}. 기존 덱에 추가 말고 새 덱으로 만들어줘`, 1).reason, 'needs-append');
   for (const count of [1, 13]) assert.equal(resolve(mixed('서울', `${count}장`)).reason, 'capacity');
   for (const count of [3, 12]) assert.equal(resolve(mixed('서울', `${count}장`)).count, count);
   assert.equal(resolve(mixed('서울', '2.5장')).reason, 'capacity');

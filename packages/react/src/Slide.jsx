@@ -3,9 +3,12 @@ import React from 'react';
 import { getDesign } from './deck.js';
 import { LiveDrawing } from './LiveDrawing.jsx';
 import { MapSlideView } from './MapSlideView.jsx';
+import { DataSlideView } from './DataSlideView.jsx';
+import { PhotoView } from './PhotoAssets.jsx';
 
 export function Slide({ slide, index, total, drawing, small, korean, mapSources }) {
   if (slide.kind === 'map') return <MapSlideView slide={slide} small={small} mapSources={mapSources} />;
+  if (slide.kind === 'table' || slide.kind === 'chart') return <DataSlideView slide={slide} small={small} />;
   const { background, layers: allLayers } = getDesign(slide, index, total);
   const layers = drawing?.layers || allLayers;
   const paper = drawing?.animation.get('paper');
@@ -23,6 +26,7 @@ export function Slide({ slide, index, total, drawing, small, korean, mapSources 
         fontWeight: layer.weight, textAlign: layer.align,
         letterSpacing: layer.spacing ? layer.spacing + 'cqw' : layer.tracking ? layer.tracking + 'em' : undefined,
       };
+      if (layer.type === 'photo') return <PhotoView key={key} id={layer.assetId} style={position} />;
       if (layer.type === 'image') {
         return <img key={key} data-draw-layer={liveLayer} className={'slide-layer slide-image' + effect} style={position} src={typeof cover === "string" ? cover : cover.src} alt="" draggable="false" />;
       }
